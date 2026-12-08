@@ -371,6 +371,71 @@ public static class Commands
         return await jobs.TestEmailAsync(m => Console.WriteLine("  " + m), CancellationToken.None).ConfigureAwait(false) ? 0 : 1;
     }
 
+    /// <summary>review [weeks] | review sign [YYYY-MM-DD in the week] --by "Name" [--note "text"]</summary>
+    public static async Task<int> ReviewAsync(Settings s, string[] args)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        ArgumentNullException.ThrowIfNull(args);
+        var jobs = ReportScheduler.Jobs(s, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance);
+        string? Opt(string name)
+        {
+            var i = Array.FindIndex(args, a => a.Equals(name, StringComparison.OrdinalIgnoreCase));
+            return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+        }
+        var status = await jobs.ReviewStatusAsync(12, CancellationToken.None).ConfigureAwait(false);
+        static string Iso(DateOnly d)
+        {
+            var t = d.ToDateTime(TimeOnly.MinValue);
+            return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{System.Globalization.ISOWeek.GetYear(t)}-W{System.Globalization.ISOWeek.GetWeekOfYear(t):00}");
+        }
+        if (args.FirstOrDefault()?.Equals("sign", StringComparison.OrdinalIgnoreCase) == true)
+        {
+            var by = Opt("--by");
+            if (string.IsNullOrWhiteSpace(by))
+            {
+                Console.WriteLine("Usage: SyslogServer.exe review sign [YYYY-MM-DD in the week] --by \"Name\" [--note \"text\"]");
+                return 2;
+            }
+            DateOnly week;
+            var dateArg = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal) && a != by && a != Opt("--note"));
+            if (dateArg is not null)
+            {
+                week = ReportJobs.WeekStart(DateOnly.ParseExact(dateArg, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+            }
+            else
+            {
+                var open = status.FirstOrDefault(x => x.Review is null);
+                if (open.Start == default)
+                {
+                    Console.WriteLine("Every weekly packet is already signed off.");
+                    return 0;
+                }
+                week = status.Where(x => x.Review is null).Min(x => x.Start);   // oldest unsigned first
+            }
+            var iso = await jobs.SignAsync(week, by, Opt("--note") ?? "", CancellationToken.None).ConfigureAwait(false);
+            Console.WriteLine($"Signed off: weekly packet {iso} reviewed by {by} at {DateTime.Now:yyyy-MM-dd HH:mm}. Recorded in the audit log.");
+            var left = status.Count(x => x.Review is null && x.Start != week);
+            if (left > 0)
+            {
+                Console.WriteLine($"{left} more packet(s) not signed off yet: SyslogServer.exe review");
+            }
+            return 0;
+        }
+        if (status.Count == 0)
+        {
+            Console.WriteLine("No weekly packet has been made yet.");
+            return 0;
+        }
+        Console.WriteLine("Weekly packets, newest first:");
+        foreach (var (start, sha, r) in status)
+        {
+            Console.WriteLine($"  {Iso(start)}  ({start:MMM d})  " + (r is null ? "NOT SIGNED OFF" : $"signed {r.ReviewedAt.ToLocalTime():yyyy-MM-dd HH:mm} by {r.ReviewedBy}{(r.Note.Length > 0 ? " - " + r.Note : "")}"));
+        }
+        Console.WriteLine();
+        Console.WriteLine("To sign off the oldest unsigned one: SyslogServer.exe review sign --by \"Your Name\"");
+        return 0;
+    }
+
     /// <summary>Checks watchlist.json and writes WATCHLIST.md beside it.</summary>
     public static int WatchlistCheck(Settings s)
     {

@@ -636,7 +636,7 @@ public sealed partial class Backups(string dbConnection, BackupSettings settings
     }
 
     /// <summary>An error in plain words: PostgreSQL's own message, without Npgsql's redaction note.</summary>
-    internal static string Plain(Exception e) => e is PostgresException pe ? $"{pe.MessageText} ({pe.SqlState})" : e.Message;
+    public static string Plain(Exception e) => e is PostgresException pe ? $"{pe.MessageText} ({pe.SqlState})" : e.Message;
 
     internal static TimeSpan Time(string hhmm) => TimeSpan.ParseExact(hhmm, @"hh\:mm", CultureInfo.InvariantCulture);
 

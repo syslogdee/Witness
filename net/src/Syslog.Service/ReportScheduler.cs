@@ -82,7 +82,7 @@ public sealed partial class ReportScheduler(Settings settings, ILogger<ReportSch
     public static ReportJobs Jobs(Settings s, ILogger log)
     {
         ArgumentNullException.ThrowIfNull(s);
-        return new(s.Database.ConnectionString, s.Reports, s.Email, AppContext.BaseDirectory, CollectorService.Version, log);
+        return new(s.Database.ConnectionString, s.Reports, s.Email, AppContext.BaseDirectory, CollectorService.Version, log, s.Hosts);
     }
 
     private async Task AlertAsync(string subject, string detail, CancellationToken ct)

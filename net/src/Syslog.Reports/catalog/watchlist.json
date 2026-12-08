@@ -1,12 +1,14 @@
 {
-  "catalog_version": 1,
+  "catalog_version": 2,
   "about": "Watchlist for the weekly audit packet and alerts. Each rule names the NIST SP 800-53 Rev 5 controls it serves and where the event comes from. Edit freely: set enabled=false to switch a rule off, change thresholds, or add rules. Every change to this file is recorded in the audit log.",
   "flags_explained": {
     "always": "every occurrence is listed",
     "threshold": "listed when the count within the window, per the group_by fields, reaches count",
     "after_hours": "listed when it happens outside business hours",
     "baseline": "listed when unusual for that host compared with the last baseline_weeks weeks (new user, new command, or a count well above normal)",
-    "silence": "listed when an expected sender stops sending"
+    "silence": "listed when an expected sender stops sending",
+    "context": "not reported on its own; its matches (for example successful logons) are used by the correlations",
+    "correlation": "(correlations section) a pattern across rules: see correlations_explained"
   },
   "site": {
     "business_hours": {
@@ -530,8 +532,8 @@
       ],
       "enabled": true,
       "threshold": {
-        "count": 10,
-        "window_minutes": 15,
+        "count": 3,
+        "window_minutes": 30,
         "group_by": [
           "user"
         ]
@@ -559,7 +561,7 @@
       "enabled": true,
       "threshold": {
         "count": 20,
-        "window_minutes": 15,
+        "window_minutes": 30,
         "group_by": [
           "source_ip"
         ]
@@ -591,6 +593,35 @@
       ],
       "enabled": true,
       "note": "Logon types 2, 10 and 11 only; service and network logons are excluded."
+    },
+    {
+      "id": "win-logon-success",
+      "platform": "windows",
+      "title": "Successful logon",
+      "match": {
+        "event_ids": [
+          4624
+        ],
+        "log": "Security",
+        "logon_types": [
+          2,
+          3,
+          7,
+          10,
+          11
+        ]
+      },
+      "severity": "low",
+      "flag": "context",
+      "nist": [
+        "AC-7",
+        "SI-4"
+      ],
+      "sources": [
+        "Microsoft Appendix L: 4624"
+      ],
+      "enabled": true,
+      "note": "Context only: not listed on its own; lets the correlations see a success after failures."
     },
     {
       "id": "win-explicit-credentials",
@@ -1191,8 +1222,8 @@
       ],
       "enabled": true,
       "threshold": {
-        "count": 10,
-        "window_minutes": 15,
+        "count": 3,
+        "window_minutes": 30,
         "group_by": [
           "user"
         ]
@@ -1217,7 +1248,7 @@
       "enabled": true,
       "threshold": {
         "count": 20,
-        "window_minutes": 15,
+        "window_minutes": 30,
         "group_by": [
           "source_ip"
         ]
@@ -1276,6 +1307,25 @@
         "DISA RHEL 8 STIG (auditd rules)"
       ],
       "enabled": true
+    },
+    {
+      "id": "rhel-login-success",
+      "platform": "rhel",
+      "title": "Successful login",
+      "match": {
+        "text": "Accepted (password|publickey|keyboard-interactive|gssapi\\S*) for|type=USER_LOGIN.*res=success"
+      },
+      "severity": "low",
+      "flag": "context",
+      "nist": [
+        "AC-7",
+        "SI-4"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (login auditing)"
+      ],
+      "enabled": true,
+      "note": "Context only: not listed on its own; lets the correlations see a success after failures."
     },
     {
       "id": "rhel-sudo-failed",
@@ -1825,8 +1875,8 @@
       ],
       "enabled": true,
       "threshold": {
-        "count": 5,
-        "window_minutes": 15,
+        "count": 3,
+        "window_minutes": 30,
         "group_by": [
           "host",
           "source_ip"
@@ -1977,5 +2027,159 @@
     "any_of": "a list of event_ids/log/provider sets; any one matching is enough",
     "logon_types": "4624 logon types to include (2 interactive, 10 remote desktop, 11 cached)",
     "text": "regular expression on the message text (RHEL and network devices)"
-  }
+  },
+  "correlations_explained": {
+    "sequence": "at least first_count matches of the 'first' rules, then a match of a 'then' rule, within within_minutes, with the same values for the 'same' fields ('*high' = any other high-severity rule)",
+    "distinct": "matches of the 'first' rules sharing the 'same' fields for at least distinct_count different values of 'distinct', within within_minutes"
+  },
+  "correlations": [
+    {
+      "id": "corr-failures-then-success-account",
+      "title": "Failed logons followed by a successful logon (same account)",
+      "kind": "sequence",
+      "first": [
+        "win-logon-failures-burst",
+        "rhel-ssh-failures",
+        "net-login-failed"
+      ],
+      "first_count": 3,
+      "then": [
+        "win-logon-success",
+        "rhel-login-success",
+        "net-login-success"
+      ],
+      "within_minutes": 30,
+      "same": [
+        "user"
+      ],
+      "severity": "high",
+      "nist": [
+        "AC-7",
+        "AU-6",
+        "SI-4"
+      ],
+      "sources": [
+        "NIST SP 800-53 Rev 5 AC-7, SI-4",
+        "MITRE ATT&CK T1110 Brute Force"
+      ],
+      "enabled": true,
+      "note": "A guessed or finally-remembered password: confirm with the account owner."
+    },
+    {
+      "id": "corr-failures-then-success-source",
+      "title": "Failed logons followed by a successful logon (same source address)",
+      "kind": "sequence",
+      "first": [
+        "win-logon-failures-burst",
+        "rhel-ssh-failures",
+        "net-login-failed"
+      ],
+      "first_count": 5,
+      "then": [
+        "win-logon-success",
+        "rhel-login-success",
+        "net-login-success"
+      ],
+      "within_minutes": 30,
+      "same": [
+        "source_ip"
+      ],
+      "severity": "high",
+      "nist": [
+        "AC-7",
+        "SI-4"
+      ],
+      "sources": [
+        "MITRE ATT&CK T1110 Brute Force"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "corr-password-spray",
+      "title": "Password spraying: one address failing against many accounts",
+      "kind": "distinct",
+      "first": [
+        "win-logon-failures-burst",
+        "rhel-ssh-failures",
+        "net-login-failed"
+      ],
+      "same": [
+        "source_ip"
+      ],
+      "distinct": "user",
+      "distinct_count": 5,
+      "within_minutes": 30,
+      "severity": "high",
+      "nist": [
+        "AC-7",
+        "SI-4"
+      ],
+      "sources": [
+        "MITRE ATT&CK T1110.003 Password Spraying"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "corr-new-account-privileged",
+      "title": "New account followed by a privileged group or sudoers change",
+      "kind": "sequence",
+      "first": [
+        "win-account-created",
+        "rhel-account-mgmt"
+      ],
+      "first_count": 1,
+      "then": [
+        "win-priv-group-member-added",
+        "rhel-sudoers-changed"
+      ],
+      "within_minutes": 60,
+      "same": [
+        "host"
+      ],
+      "severity": "high",
+      "nist": [
+        "AC-2",
+        "AC-6",
+        "AU-6"
+      ],
+      "sources": [
+        "MITRE ATT&CK T1136 Create Account, T1098 Account Manipulation"
+      ],
+      "enabled": true,
+      "note": "Confirm both changes were approved (change ticket)."
+    },
+    {
+      "id": "corr-defense-off-then-activity",
+      "title": "Logging or protection turned off, followed by other high-risk activity",
+      "kind": "sequence",
+      "first": [
+        "win-audit-log-cleared",
+        "win-audit-policy-changed",
+        "win-defender-disabled",
+        "rhel-auditd-stopped",
+        "rhel-audit-config",
+        "rhel-rsyslog-stopped",
+        "rhel-av-disabled",
+        "rhel-selinux-disabled"
+      ],
+      "first_count": 1,
+      "then": [
+        "*high"
+      ],
+      "within_minutes": 120,
+      "same": [
+        "host"
+      ],
+      "severity": "high",
+      "nist": [
+        "AU-5",
+        "AU-9",
+        "SI-4"
+      ],
+      "sources": [
+        "MITRE ATT&CK T1562 Impair Defenses, T1070 Indicator Removal"
+      ],
+      "enabled": true
+    }
+  ]
 }

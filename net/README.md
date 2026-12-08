@@ -45,6 +45,12 @@ and then surviving a slow recovery, a point-in-time restore exact to the minute,
 health monitor e-mailing "database unreachable" during a PostgreSQL outage and "fixed"
 after it, with every message from the outage written from the spool.
 
+Added in 0.6.0: the one-command upgrade (settings merge and config.ini import), fully
+automatic backup setup, correlations (failures then success, password spray, new account then
+privileged change, logging turned off then activity), failed-login bursts at 3 in 30 minutes,
+the logbook entry and logbook items in both reports, review sign-off (schema 004), host names,
+and per-host daily log files sealed with SHA-256 manifests. 55 tests.
+
 ## Releasing
 
     dotnet publish src/Syslog.Service -c Release -r win-x64 --self-contained true -o out

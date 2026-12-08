@@ -1,105 +1,107 @@
 # Witness: installing beside the production server
 
-Release 0.5.0. The new server runs on the SAME machine as the current
+Release 0.6.0. The new server runs on the SAME machine as the current
 (production) syslog server until cutover, on its own ports, so the two never
 compete: the current server keeps UDP 514; the new one uses UDP 5514 and
 TCP 5468. Everything is one program, `SyslogServer.exe`, plus PostgreSQL.
 
-## Upgrading to 0.5.0 (the production server today)
+## Upgrading (the production server today): one command
 
-0.5.0 = 0.4.0 (the daily report and the weekly audit packet, e-mailed and saved;
-a fix for a false "chain link broken" in the integrity check) plus backups and
-health alerts. Collection is unchanged. Upgrading from 0.3.x takes about ten
-minutes; backups are set up afterwards (next section).
+0.6.0 brings everything since 0.3.1: daily reports and the weekly audit packet
+(with a copy-ready logbook entry and one logbook line per incident), failed-login
+bursts, lockouts and correlations, review sign-off, backups with a weekly restore
+test, health alerts, host names, and per-host daily log files. Collection is unchanged.
 
-1. **Stop the service:** `Stop-Service SyslogServerV2`
-2. **Copy the new files** from the zip's `witness_0.5.0` folder over
-   `C:\SyslogV2`, **except `appsettings.json`**: keep yours. If you have edited
-   `watchlist.json`, keep yours too.
-3. **Update the database** (PowerShell as administrator, in `C:\SyslogV2`). Skip if
-   0.4.0 was installed:
+1. Right-click `witness_0.6.0.zip`, Extract All, and type `C:\` as the
+   destination. That gives `C:\witness_0.6.0\SyslogServer.exe`.
+2. PowerShell **as administrator**:
 
-       & "C:\Program Files\PostgreSQL\18\bin\psql.exe" -U postgres -d syslog -f schema\002_reports.sql
+       cd C:\witness_0.6.0
+       .\SyslogServer.exe upgrade
 
-   It ends with `COMMIT`. It adds two report tables and replaces the integrity
-   check; no message is touched.
-4. **Settings.** Open the new `appsettings.json` from the zip next to yours and
-   copy into yours the sections you do not have yet: `"Reports"`, `"Email"`,
-   `"Backup"`, `"Health"` (after `"Compare"`). Fill in `Email` with the values
-   from the `[email]` section of the old server's `config.ini`: server, port,
-   from, the same recipients, and the user name and password if it uses them.
-   Set `"Enabled": true` in `Email`. For hMailServer on this machine,
-   `"Server": "localhost"`, `"Port": 25`, `"Security": "None"` is usual.
-   Leave `Backup` disabled for now.
-5. **Check, then start:**
+   (Afterwards `C:\witness_0.6.0` can be deleted; the program runs from `C:\SyslogV2`.)
 
-       .\SyslogServer.exe check
-       .\SyslogServer.exe watchlist
-       .\SyslogServer.exe test-email
-       Start-Service SyslogServerV2
+It does every step and prints one line per step:
+- finds the installed Witness (from the service), checks the new settings;
+- stops the service for about a minute (TCP senders hold their messages; UDP
+  messages in that minute reach only the old server, which keeps running);
+- copies the program in, keeping the previous `SyslogServer.exe` as
+  `SyslogServer.exe.previous`, and keeping your `watchlist.json` if you edited it;
+- adds the new sections to your `appsettings.json` (keeping every value you
+  set; the old file is kept beside it), and **imports from the old server's
+  `config.ini`** the e-mail settings (server, port, sender, the same recipients,
+  sign-in if any) and the host names (`[hostname]` lines);
+- asks for the PostgreSQL `postgres` password once and applies the database
+  updates (schema 002 and 004);
+- starts the service, checks it is collecting, and sends a test e-mail.
 
-   `test-email` shows each step of the conversation with hMailServer and says
-   OK or exactly what was refused. `watchlist` checks the rule file and writes
-   `WATCHLIST.md`, the readable list of all 85 rules and their NIST controls.
-6. **First reports:** within a minute of starting, the service makes every
-   daily report it has data for (up to 14 days back) and last week's packet,
-   and e-mails them. Reports land in `D:\SyslogV2\reports\daily` and
-   `...\weekly`, each with a `.sha256` file whose hash is also in the database
-   audit log, so a report shown later can be proven unaltered.
-7. **Health alerts** start by themselves (they use the same e-mail). A problem
-   is e-mailed when it appears, again every 6 hours while it lasts, and once
-   more when it is fixed. `.\SyslogServer.exe health` runs the checks once.
+At the end it lists every settings change it made. If a step fails it stops
+there and says why; nothing after that step is done.
 
-The weekly packet's "baseline" rules (unusual volume for a host) need two
-weeks of history before they flag anything; until then they say so.
+Within a few minutes of starting, Witness makes the daily reports it has data
+for (up to 14 days back) and last week's packet, and e-mails them.
 
-## Setting up backups (once, about fifteen minutes)
+## Setting up backups (once)
 
-Every night Witness takes a compressed base backup of the database, and
-PostgreSQL copies every 16 MB of changes (WAL) to the backup folder as soon as
-it is written, and at least every 15 minutes. Together they can bring the
-database back to any minute, losing at most the last 15. Every Sunday Witness
-proves it: it restores the newest backup plus all the WAL since into a
-temporary copy on a spare port, checks that its hash chain is identical to the
-live one and that its integrity verifies, then deletes it. It e-mails the result.
+Every night Witness takes a compressed base backup, and PostgreSQL copies every
+change (WAL) to the backup folder within 15 minutes, so the database can be
+brought back to any minute. Every Sunday Witness restores the newest backup into
+a temporary copy, checks it is identical to the live database, deletes it, and
+e-mails the result.
 
-**Where:** pick a folder on a different disk from the database if there is
-one (a disk failure then cannot take both). It needs room for about 15 nights
-of compressed backups plus WAL, and the weekly test needs free room for one
-full uncompressed copy of the database. Put the folder in `Backup:Directory`
-in `appsettings.json` first (the default is `D:\WitnessBackup`).
+Choose the folder first: in `appsettings.json` set `Backup:Directory` (default
+`D:\WitnessBackup`; a different disk from the database is better). It needs
+room for about 15 nights of compressed backups and, for the weekly test, one
+full uncompressed copy of the database. Then, PowerShell as administrator:
 
-PowerShell as administrator, in `C:\SyslogV2`:
+    cd C:\SyslogV2
+    .\SyslogServer.exe backup setup
 
-1. **Folders, permissions, pg_hba.conf:**
+It asks for the `postgres` password once, then: creates the folders and their
+permissions, allows the backup connection in `pg_hba.conf` (keeping the old
+file), creates the backup role with a generated password that it stores in
+`appsettings.json`, turns WAL archiving on, restarts PostgreSQL (a few seconds;
+Witness spools meanwhile), checks everything, takes the first backup, runs the
+first restore test, and restarts Witness so the schedule starts. It should end
+with PASSED. `.\SyslogServer.exe backup list` shows the backups later.
 
-       .\SyslogServer.exe backup setup
+## The weekly review
 
-   It creates the folders, lets the Witness service write to them and the
-   PostgreSQL service write the WAL folder, and allows the backup role to
-   connect from this machine (keeping the old pg_hba.conf beside it). It then
-   prints the next three commands with your paths filled in; copy them as
-   they are. They are, in short:
-2. **Run schema 003** (creates the `syslog_backup` role, turns WAL archiving
-   on, adds the `backup_runs` table), **set the backup role's password**, and
-   **restart PostgreSQL**. While PostgreSQL restarts (a few seconds) Witness
-   keeps messages in its spool and writes them when it is back; the old server
-   is not affected.
-3. **Settings:** in `appsettings.json`, `Backup` section, put the
-   syslog_backup password in place of `CHANGE_ME` and set `"Enabled": true`.
-4. **Check and prove it:**
+The weekly packet (Monday 06:30, e-mailed and saved in
+`D:\SyslogV2\reports\weekly`) opens with:
+- **Logbook entry**: every field for the logbook, filled in, in the logbook's
+  order (period, systems, events reviewed, integrity, gaps, findings, items
+  needing action, report and its SHA-256), with blank lines for the reviewer.
+  The same lines are at the top of the e-mail, and a row is added to
+  `logbook.csv` every week. The labels and their order are set in
+  `appsettings.json`, `Reports:Logbook`, to match your logbook.
+- **Logbook items**: one row per incident, in time order: when, system,
+  account, source address, what happened, count, NIST control, and a blank
+  "Action taken" column. Failed logons are one row per run: 3 or more for one
+  account within 30 minutes, noting a lockout or a successful logon that
+  followed. Also in `logbook_items_<week>.csv`. The daily report has the same
+  table for its day.
 
-       .\SyslogServer.exe backup check
-       .\SyslogServer.exe backup now
-       .\SyslogServer.exe backup test-restore
-       Restart-Service SyslogServerV2
+After the review, record it (this is the AU-6 record, in the tamper-evident
+audit log):
 
-   `backup check` should end with "Ready." `test-restore` takes a few minutes
-   per 10 GB of database and should say PASSED. From then on everything runs
-   by itself: base backup at 01:30, restore test Sunday 03:00, old backups
-   removed after 14 days (always keeping the last 3 good ones).
+    .\SyslogServer.exe review sign --by "Your Name"
 
-`.\SyslogServer.exe backup list` shows the backups, recent runs and the WAL archive.
+`.\SyslogServer.exe review` lists the packets and who signed each. A packet not
+signed within 7 days raises a health alert, and the next packet shows it.
+
+## Per-host log files
+
+As the old server does, Witness keeps one text file per sender per day:
+`D:\SyslogV2\hostlogs\<host>\syslog_YYYY-MM-DD.log`, in the same line format
+(time, severity, facility, program: message). They are written from the
+database every 5 minutes; an hour after midnight each day's files are rewritten
+in full (late messages included), sealed with a SHA-256 manifest in `_manifest`
+(recorded in the audit log), gzipped after 7 days, and deleted after 730 days.
+Host names come from `Hosts:Aliases` (imported from the old server), then the
+name in the messages, then DNS. To write files for days before 0.6.0:
+
+    .\SyslogServer.exe hostlogs seal 2026-12-05 2026-12-14
 
 ## Restoring the database (only after a failure)
 
@@ -145,8 +147,8 @@ and in `pg_hba.conf` keep only the `127.0.0.1/32` and `::1/128` lines
 
 ## 2. Put the program in place
 
-Unzip `witness_0.5.0.zip` anywhere. It contains one folder,
-`witness_0.5.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
+Unzip `witness_0.6.0.zip` anywhere. It contains one folder,
+`witness_0.6.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
 so that you have `C:\SyslogV2\SyslogServer.exe` (not one folder deeper).
 
 Upgrading from 0.3.0: copy the new files over the old ones, but keep your
@@ -164,6 +166,7 @@ PowerShell **as administrator**, in `C:\SyslogV2`:
     & $psql -U postgres -f schema\000_roles_and_database.sql
     & $psql -U postgres -d syslog -f schema\001_schema.sql
     & $psql -U postgres -d syslog -f schema\002_reports.sql
+    & $psql -U postgres -d syslog -f schema\004_review.sql
     & $psql -U postgres -c "\password syslog_writer"
     & $psql -U postgres -c "\password syslog_reader"
 
@@ -212,6 +215,7 @@ The load test leaves rows tagged LOADTEST. Start clean:
     & $psql -U postgres -f schema\000_roles_and_database.sql
     & $psql -U postgres -d syslog -f schema\001_schema.sql
     & $psql -U postgres -d syslog -f schema\002_reports.sql
+    & $psql -U postgres -d syslog -f schema\004_review.sql
 
 and set the two passwords again (end of step 3).
 
@@ -277,6 +281,7 @@ senders. Detailed steps will come with the cutover release.
 | Errors and warnings | also Event Viewer, Windows Logs, Application, source SyslogServerV2 |
 | Comparison and replay reports | `D:\SyslogV2\compare` |
 | Daily reports and weekly audit packets (kept 730 days) | `D:\SyslogV2\reports` |
+| Per-host daily log files and their SHA-256 manifests | `D:\SyslogV2\hostlogs` |
 | Health (current problems, updated every minute) | `D:\SyslogV2\health.json` |
 | Backups: base backups, WAL archive, restore test | `Backup:Directory` (default `D:\WitnessBackup`): `base`, `wal`, `restore-test` |
 | Watchlist rules (edit to tune) and the readable list | `C:\SyslogV2\watchlist.json`, `WATCHLIST.md` |
@@ -301,8 +306,13 @@ senders. Detailed steps will come with the cutover release.
 | `... --no-email` | Add to any `report` command to save without e-mailing |
 | `test-email` | Sends one test message and shows each step |
 | `watchlist` | Checks `watchlist.json` and writes `WATCHLIST.md` |
+| `upgrade` | (as administrator, from the unzipped new release) the whole upgrade |
+| `review` | Weekly packets and who signed each off |
+| `review sign --by "Name" [--note "text"]` | Records the review of the oldest unsigned packet (AU-6) |
+| `hostlogs` | Per-host log files: status |
+| `hostlogs seal <from> [<to>]` | Writes those days' files in full from the database |
 | `health` | Runs the health checks once and lists any problem |
-| `backup setup` | (as administrator, once) backup folders, permissions, pg_hba.conf |
+| `backup setup` | (as administrator, once) everything backups need, then the first backup and restore test |
 | `backup check` | Everything backups depend on, one line each |
 | `backup now` | Takes a base backup now |
 | `backup test-restore` | Restores the newest backup into a temporary copy and checks it |

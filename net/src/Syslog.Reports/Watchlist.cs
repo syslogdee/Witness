@@ -14,6 +14,7 @@ public sealed class Watchlist
     [JsonPropertyName("catalog_version")] public int CatalogVersion { get; set; }
     [JsonPropertyName("site")] public SiteSettings Site { get; set; } = new();
     [JsonPropertyName("rules")] public List<WatchRule> Rules { get; set; } = [];
+    [JsonPropertyName("correlations")] public List<Correlation> Correlations { get; set; } = [];
 
     /// <summary>SHA-256 of the file as loaded, recorded in the audit log when it changes.</summary>
     [JsonIgnore] public string Sha256 { get; private set; } = "";
@@ -62,9 +63,9 @@ public sealed class Watchlist
             {
                 p.Add($"rule {r.Id}: severity must be high, medium or low");
             }
-            if (r.Flag is not ("always" or "threshold" or "after_hours" or "baseline" or "silence"))
+            if (r.Flag is not ("always" or "threshold" or "after_hours" or "baseline" or "silence" or "context"))
             {
-                p.Add($"rule {r.Id}: flag must be always, threshold, after_hours, baseline or silence");
+                p.Add($"rule {r.Id}: flag must be always, threshold, after_hours, baseline, silence or context");
             }
             if (r.Flag == "threshold" && (r.Threshold is null || r.Threshold.Count < 1 || r.Threshold.WindowMinutes < 1))
             {
@@ -84,6 +85,39 @@ public sealed class Watchlist
         {
             p.Add("site.business_hours start and end must be times like 06:00");
         }
+        var ids = Rules.Select(r => r.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var c in Correlations)
+        {
+            var where = $"correlation {c.Id}";
+            if (string.IsNullOrWhiteSpace(c.Id) || ids.Contains(c.Id) || Correlations.Count(x => x.Id == c.Id) > 1)
+            {
+                p.Add($"{where}: the id must be set and differ from every rule and other correlation");
+            }
+            if (c.Kind is not ("sequence" or "distinct"))
+            {
+                p.Add($"{where}: kind must be sequence or distinct");
+            }
+            if (c.Severity is not ("high" or "medium" or "low"))
+            {
+                p.Add($"{where}: severity must be high, medium or low");
+            }
+            foreach (var id in c.First.Concat(c.Then).Where(x => !x.StartsWith('*') && !ids.Contains(x)))
+            {
+                p.Add($"{where}: no rule called {id}");
+            }
+            if (c.First.Length == 0 || (c.Kind == "sequence" && c.Then.Length == 0))
+            {
+                p.Add($"{where}: first (and, for a sequence, then) must name rules");
+            }
+            if (c.WithinMinutes < 1 || c.FirstCount < 1 || (c.Kind == "distinct" && (c.DistinctCount < 2 || c.Distinct is not ("user" or "host" or "source_ip"))))
+            {
+                p.Add($"{where}: within_minutes and first_count must be at least 1; a distinct correlation needs distinct (user, host or source_ip) and distinct_count of 2 or more");
+            }
+            if (c.Same.Any(f => f is not ("user" or "host" or "source_ip")))
+            {
+                p.Add($"{where}: same may only list user, host and source_ip");
+            }
+        }
         return p;
     }
 
@@ -100,6 +134,37 @@ public sealed class Watchlist
 
     public bool IsIgnoredAccount(string? user) =>
         user is not null && Site.IgnoreAccounts.Contains(user, StringComparer.OrdinalIgnoreCase);
+}
+
+/// <summary>
+/// A pattern across rules. sequence: at least first_count hits of the "first" rules, then a hit of
+/// a "then" rule, within within_minutes, with the same values for the "same" fields ("*high" in
+/// then = any other high-severity rule). distinct: hits of the "first" rules from one "same" key
+/// for at least distinct_count different values of "distinct" within within_minutes.
+/// </summary>
+public sealed class Correlation
+{
+    [JsonPropertyName("id")] public string Id { get; set; } = "";
+    [JsonPropertyName("title")] public string Title { get; set; } = "";
+    [JsonPropertyName("kind")] public string Kind { get; set; } = "sequence";
+    [JsonPropertyName("first")] public string[] First { get; set; } = [];
+    [JsonPropertyName("first_count")] public int FirstCount { get; set; } = 1;
+    [JsonPropertyName("then")] public string[] Then { get; set; } = [];
+    [JsonPropertyName("within_minutes")] public int WithinMinutes { get; set; } = 30;
+    [JsonPropertyName("same")] public string[] Same { get; set; } = [];
+    [JsonPropertyName("distinct")] public string? Distinct { get; set; }
+    [JsonPropertyName("distinct_count")] public int DistinctCount { get; set; }
+    [JsonPropertyName("severity")] public string Severity { get; set; } = "high";
+    [JsonPropertyName("nist")] public string[] Nist { get; set; } = [];
+    [JsonPropertyName("sources")] public string[] Sources { get; set; } = [];
+    [JsonPropertyName("enabled")] public bool Enabled { get; set; } = true;
+    [JsonPropertyName("note")] public string? Note { get; set; }
+
+    /// <summary>The rule a correlation's findings are reported under.</summary>
+    public WatchRule AsRule() => new()
+    {
+        Id = Id, Title = Title, Severity = Severity, Flag = "correlation", Platform = "any", Nist = Nist, Sources = Sources, Note = Note,
+    };
 }
 
 public sealed class SiteSettings

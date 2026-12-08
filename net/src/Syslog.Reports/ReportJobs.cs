@@ -24,6 +24,8 @@ public sealed class ReportSettings
     public int TimeLimitMinutes { get; set; } = 60;
     public bool EmailDaily { get; set; } = true;
     public bool EmailWeekly { get; set; } = true;
+    /// <summary>The weekly packet's "Logbook entry" lines, in the logbook's order (empty = the defaults).</summary>
+    public LogbookField[] Logbook { get; set; } = [];
 }
 
 /// <summary>The outcome of one report run.</summary>
@@ -34,8 +36,9 @@ public sealed record RunResult(string Job, string Period, bool Ok, string Summar
 /// a row in report_runs, an entry in the tamper-evident audit log, and e-mail.
 /// </summary>
 public sealed partial class ReportJobs(string connectionString, ReportSettings settings, EmailSettings email, string programDir,
-                                       string version, ILogger log)
+                                       string version, ILogger log, HostSettings? hosts = null)
 {
+    private readonly HostNames _names = new(hosts ?? new HostSettings());
     public const string Daily = "daily";
     public const string Weekly = "weekly";
 
@@ -69,7 +72,7 @@ public sealed partial class ReportJobs(string connectionString, ReportSettings s
             limit.CancelAfter(TimeSpan.FromMinutes(Math.Max(5, settings.TimeLimitMinutes)));
             var w = Watchlist.Load(WatchlistPath);
             await AuditWatchlistAsync(conn, w, ct).ConfigureAwait(false);
-            var analyzer = new Analyzer(connectionString, w);
+            var analyzer = new Analyzer(connectionString, w, _names);
             ReportOutput output;
             var extra = new Dictionary<string, object>(StringComparer.Ordinal);
             if (job == Daily)
@@ -85,12 +88,21 @@ public sealed partial class ReportJobs(string connectionString, ReportSettings s
             {
                 var a = await analyzer.RunAsync(from, to, baseline: true, integrity: false, limit.Token).ConfigureAwait(false);
                 var integrity = await WeekIntegrityAsync(conn, first, limit.Token).ConfigureAwait(false);
-                output = ReportWriter.Weekly(first, a, w, integrity, version);
+                var extras = new WeeklyExtras
+                {
+                    Logbook = settings.Logbook.Length > 0 ? settings.Logbook : Logbook_.Defaults,
+                    Earlier = await EarlierAsync(conn, first, 6, limit.Token).ConfigureAwait(false),
+                };
+                output = ReportWriter.Weekly(first, a, w, integrity, version, extras);
                 await Analyzer.SaveWeeklyCountsAsync(connectionString, first, a, limit.Token).ConfigureAwait(false);
                 extra["integrity_problems"] = integrity.Sum(i => i.Problems);
                 extra["messages"] = a.Messages;
             }
             var (htmlPath, sha, files) = Write(job, output);
+            if (output.Logbook.Count > 0)
+            {
+                Logbook_.AppendCsv(Path.Combine(settings.Directory, job, "logbook.csv"), output.Logbook, sha);
+            }
             var emailed = false;
             string? emailError = null;
             if (sendEmail)
@@ -153,7 +165,10 @@ public sealed partial class ReportJobs(string connectionString, ReportSettings s
                               .ToDictionary(f => Path.GetFileName(f), File.ReadAllBytes, StringComparer.Ordinal);
             attach[Path.GetFileName(files[0])] = File.ReadAllBytes(files[0]);
             var subject = (o.High > 0 ? "[ATTENTION] " : "") + "Witness: " + o.Title;
-            await mailer.SendAsync(subject, o.Html, o.Summary + "\n\nThe full report is attached and saved at " + files[0], attach, null, ct).ConfigureAwait(false);
+            var text = o.Logbook.Count > 0
+                ? "LOGBOOK ENTRY\n" + Logbook_.Line(o.Logbook) + "\nReport SHA-256: " + Sha256Of(files[0]) + "\n\n" + o.Summary
+                : o.Summary;
+            await mailer.SendAsync(subject, o.Html, text + "\n\nThe full report is attached and saved at " + files[0], attach, null, ct).ConfigureAwait(false);
             return (true, null);
         }
 #pragma warning disable CA1031 // a mail failure must never lose the report: it is saved, logged and retried
@@ -163,6 +178,102 @@ public sealed partial class ReportJobs(string connectionString, ReportSettings s
             Log.EmailFailed(log, job, e.Message);
             return (false, e.Message);
         }
+    }
+
+    private static string Sha256Of(string path) => Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
+
+    // ── review sign-off (AU-6) ───────────────────────────────────────────
+
+    /// <summary>Earlier weekly packets that were made (newest first), with their sign-off if any.</summary>
+    private static async Task<List<(DateOnly, ReviewRecord?)>> EarlierAsync(NpgsqlConnection c, DateOnly before, int count, CancellationToken ct)
+    {
+        var list = new List<(DateOnly, ReviewRecord?)>();
+        await using var cmd = new NpgsqlCommand("""
+            SELECT r.period_start::date, v.reviewed_at, v.reviewed_by, v.note
+              FROM syslog.report_runs r
+              LEFT JOIN LATERAL (SELECT reviewed_at, reviewed_by, note FROM syslog.report_reviews x
+                                  WHERE x.job = 'weekly' AND x.period_start = r.period_start::date
+                                  ORDER BY reviewed_at DESC LIMIT 1) v ON true
+             WHERE r.job = 'weekly' AND r.status = 'done' AND r.period_start::date < @b
+             ORDER BY r.period_start DESC LIMIT @n
+            """, c);
+        cmd.Parameters.AddWithValue("b", before);
+        cmd.Parameters.AddWithValue("n", count);
+        try
+        {
+            await using var rd = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await rd.ReadAsync(ct).ConfigureAwait(false))
+            {
+                var start = DateOnly.FromDateTime(rd.GetDateTime(0));
+                list.Add((start, rd.IsDBNull(1) ? null
+                    : new ReviewRecord(start, new DateTimeOffset(rd.GetDateTime(1), TimeSpan.Zero), rd.GetString(2), rd.GetString(3))));
+            }
+        }
+        catch (PostgresException e) when (e.SqlState == "42P01")
+        {
+            // report_reviews does not exist yet (schema 004 not applied)
+        }
+        return list;
+    }
+
+    /// <summary>Weekly packets of the last <paramref name="weeks"/> weeks and their sign-offs (newest first).</summary>
+    public async Task<List<(DateOnly Start, string? Sha256, ReviewRecord? Review)>> ReviewStatusAsync(int weeks, CancellationToken ct)
+    {
+        await using var c = new NpgsqlConnection(connectionString);
+        await c.OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = new NpgsqlCommand("""
+            SELECT r.period_start::date, r.report_sha256, v.reviewed_at, v.reviewed_by, v.note
+              FROM syslog.report_runs r
+              LEFT JOIN LATERAL (SELECT reviewed_at, reviewed_by, note FROM syslog.report_reviews x
+                                  WHERE x.job = 'weekly' AND x.period_start = r.period_start::date
+                                  ORDER BY reviewed_at DESC LIMIT 1) v ON true
+             WHERE r.job = 'weekly' AND r.status = 'done'
+             ORDER BY r.period_start DESC LIMIT @n
+            """, c);
+        cmd.Parameters.AddWithValue("n", weeks);
+        var list = new List<(DateOnly, string?, ReviewRecord?)>();
+        await using var rd = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await rd.ReadAsync(ct).ConfigureAwait(false))
+        {
+            var start = DateOnly.FromDateTime(rd.GetDateTime(0));
+            list.Add((start, rd.IsDBNull(1) ? null : rd.GetString(1), rd.IsDBNull(2) ? null
+                : new ReviewRecord(start, new DateTimeOffset(rd.GetDateTime(2), TimeSpan.Zero), rd.GetString(3), rd.GetString(4))));
+        }
+        return list;
+    }
+
+    /// <summary>
+    /// Records that a weekly packet was reviewed: a row in report_reviews and an entry in the
+    /// tamper-evident audit log naming the reviewer and the packet's SHA-256.
+    /// </summary>
+    public async Task<string> SignAsync(DateOnly weekStart, string by, string note, CancellationToken ct)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(by);
+        await using var c = new NpgsqlConnection(connectionString);
+        await c.OpenAsync(ct).ConfigureAwait(false);
+        string? sha;
+        await using (var q = new NpgsqlCommand("SELECT report_sha256 FROM syslog.report_runs WHERE job = 'weekly' AND status = 'done' AND period_start::date = @p", c))
+        {
+            q.Parameters.AddWithValue("p", weekStart);
+            sha = await q.ExecuteScalarAsync(ct).ConfigureAwait(false) as string;
+        }
+        if (sha is null)
+        {
+            throw new InvalidOperationException($"there is no weekly packet for the week starting {weekStart:yyyy-MM-dd}");
+        }
+        await using (var ins = new NpgsqlCommand(
+            "INSERT INTO syslog.report_reviews (job, period_start, reviewed_by, note, report_sha256) VALUES ('weekly', @p, @b, @n, @s)", c))
+        {
+            ins.Parameters.AddWithValue("p", weekStart);
+            ins.Parameters.AddWithValue("b", by.Trim());
+            ins.Parameters.AddWithValue("n", note ?? "");
+            ins.Parameters.AddWithValue("s", sha);
+            await ins.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+        var d = weekStart.ToDateTime(TimeOnly.MinValue);
+        var iso = string.Create(CultureInfo.InvariantCulture, $"{ISOWeek.GetYear(d)}-W{ISOWeek.GetWeekOfYear(d):00}");
+        await AuditAsync(c, "report_reviewed", $"weekly {iso} reviewed by {by.Trim()}{(string.IsNullOrWhiteSpace(note) ? "" : ": " + note)}; packet sha256={sha}", ct).ConfigureAwait(false);
+        return iso;
     }
 
     /// <summary>Sends one test message and reports each step.</summary>

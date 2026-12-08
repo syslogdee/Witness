@@ -16,6 +16,8 @@ public sealed class ReportOutput
     public Dictionary<string, string> Csv { get; } = new(StringComparer.Ordinal);
     public string Summary { get; init; } = "";
     public int High { get; init; }
+    /// <summary>The weekly packet's logbook entry (empty for the daily report).</summary>
+    public List<(string Label, string Value)> Logbook { get; init; } = [];
 }
 
 /// <summary>Builds the daily report and the weekly audit packet from an <see cref="Analysis"/>.</summary>
@@ -44,6 +46,8 @@ public static class ReportWriter
         Status(b, high > 0 ? "bad" : med > 0 ? "warn" : "ok", "Watchlist",
                high + med == 0 ? "nothing at high or medium severity" : $"{high} high and {med} medium items need attention (below)");
 
+        var items = Logbook_.Items(findings);
+        Logbook_.ItemsTable(b, items);
         Auth(b, a);
         b.Append("<h2>Needs attention</h2>");
         FindingsTables(b, findings.Where(f => f.Rule.Severity != "low").ToList(), "Nothing at high or medium severity today.");
@@ -70,12 +74,13 @@ public static class ReportWriter
         o.Csv[$"failed_logins_{dayText}.csv"] = FailedLoginsCsv(a);
         o.Csv[$"event_ids_{dayText}.csv"] = EventIdsCsv(a, w);
         o.Csv[$"findings_{dayText}.csv"] = FindingsCsv(findings);
+        o.Csv[$"logbook_items_{dayText}.csv"] = Logbook_.ItemsCsv(items);
         return o;
     }
 
     // ── weekly ───────────────────────────────────────────────────────────
 
-    public static ReportOutput Weekly(DateOnly weekStart, Analysis a, Watchlist w, IReadOnlyList<DayIntegrity> integrity, string version)
+    public static ReportOutput Weekly(DateOnly weekStart, Analysis a, Watchlist w, IReadOnlyList<DayIntegrity> integrity, string version, WeeklyExtras? extras = null)
     {
         ArgumentNullException.ThrowIfNull(a);
         ArgumentNullException.ThrowIfNull(w);
@@ -90,6 +95,12 @@ public static class ReportWriter
         Head(b, $"Weekly audit packet, {iso}",
              $"{weekStart.ToString("ddd MMM d", Inv)} to {weekEnd.ToString("ddd MMM d, yyyy", Inv)} (local time). {N(a.Messages)} messages from {a.Senders.Count} senders. " +
              $"Generated {DateTime.Now.ToString("yyyy-MM-dd HH:mm", Inv)} by Witness {E(version)}.");
+
+        extras ??= new WeeklyExtras();
+        var logbook = Logbook_.Fill(extras.Logbook, weekStart, iso, a, integrity, findings, $"weekly_{iso}", version);
+        Logbook_.Box(b, logbook);
+        var items = Logbook_.Items(findings);
+        Logbook_.ItemsTable(b, items);
 
         b.Append("<h2>Summary</h2>");
         IntegrityBox(b, integrity.Sum(i => i.Batches), integrity.Sum(i => i.Rows), problems,
@@ -128,15 +139,16 @@ public static class ReportWriter
         Statistics(b, a);
         EventIdSection(b, a, w, 30);
 
-        b.Append("<h2>Review</h2><p>To be completed by the reviewing administrator (NIST AU-6: review documented).</p>" +
-                 "<table class=\"sign\"><tr><th style=\"width:25%\">Reviewed by</th><td></td></tr><tr><th>Date</th><td></td></tr>" +
-                 "<tr><th>Items followed up</th><td></td></tr><tr><th>Notes</th><td style=\"height:70px\"></td></tr></table>");
+        b.Append("<h2>Review</h2><p>NIST AU-6: the review is documented in the logbook (entry at the top of this packet) and recorded in Witness " +
+                 "with <code>SyslogServer.exe review sign --by \"Name\"</code>, which writes it to the tamper-evident audit log.</p>");
+        Logbook_.Earlier(b, extras.Earlier);
         About(b, a, w, "weekly", iso);
         b.Append("</body></html>");
 
         var o = new ReportOutput
         {
             Title = $"Weekly audit packet {iso}",
+            Logbook = logbook,
             FileStem = $"weekly_{iso}",
             Html = b.ToString(),
             High = high,
@@ -144,6 +156,7 @@ public static class ReportWriter
                       $"; {a.Silences.Count} silent sender(s)",
         };
         o.Csv[$"findings_{iso}.csv"] = FindingsCsv(findings);
+        o.Csv[$"logbook_items_{iso}.csv"] = Logbook_.ItemsCsv(items);
         o.Csv[$"coverage_{iso}.csv"] = CoverageCsv(a, Enumerable.Range(0, 7).Select(i => weekStart.AddDays(i)).ToList());
         o.Csv[$"watchlist_{iso}.csv"] = WatchlistCsv(a, w);
         o.Csv[$"failed_logins_{iso}.csv"] = FailedLoginsCsv(a);

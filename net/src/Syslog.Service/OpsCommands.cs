@@ -1,7 +1,9 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.Versioning;
+using System.Security.Cryptography;
 using System.Security.Principal;
+using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 using Syslog.Ops;
@@ -21,7 +23,7 @@ public static class OpsCommands
         switch (args.FirstOrDefault()?.ToLowerInvariant())
         {
             case "setup":
-                return OperatingSystem.IsWindows() ? Setup(s) : NotWindows();
+                return OperatingSystem.IsWindows() ? await SetupAsync(s).ConfigureAwait(false) : NotWindows();
             case "check":
                 return await CheckAsync(s).ConfigureAwait(false);
             case "now":
@@ -93,7 +95,7 @@ public static class OpsCommands
     /// pg_hba.conf if none allows it, and prints the remaining steps.
     /// </summary>
     [SupportedOSPlatform("windows")]
-    private static int Setup(Settings s)
+    private static async Task<int> SetupAsync(Settings s)
     {
         using (var id = WindowsIdentity.GetCurrent())
         {
@@ -137,17 +139,120 @@ public static class OpsCommands
         {
             return 1;
         }
-        var bin = pg.BinDir;
+        // Database side: schema 003 (role, archiving, backup_runs), a generated password for the
+        // backup role stored in appsettings.json, then a PostgreSQL restart so archiving starts.
+        var settingsPath = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+        var needSchema = !await HasSchemaAsync(s, 3).ConfigureAwait(false);
+        var needPassword = s.Backup.ConnectionString.Contains("CHANGE_ME", StringComparison.Ordinal);
+        if (needSchema || needPassword)
+        {
+            var pw = Upgrade.ReadPassword("  PostgreSQL superuser (postgres) password: ");
+            if (needSchema)
+            {
+                var r = await Upgrade.Psql(pg.BinDir, pw, Path.Combine(AppContext.BaseDirectory, "schema", "003_backup.sql"),
+                                           ["-v", "backup_dir=" + s.Backup.Directory.Replace('\\', '/')]).ConfigureAwait(false);
+                Step("database: backup role, WAL archiving, backup_runs (schema 003)", () => (r.Ok, r.Ok ? "" : r.Tail(4)));
+                if (!r.Ok)
+                {
+                    return 1;
+                }
+            }
+            var secret = RandomNumberGenerator.GetString("ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789", 32);
+            try
+            {
+                var admin = new NpgsqlConnectionStringBuilder(s.Database.ConnectionString) { Username = "postgres", Password = pw, Database = "syslog" };
+                await using var c = new NpgsqlConnection(admin.ConnectionString);
+                await c.OpenAsync().ConfigureAwait(false);
+                await using var cmd = new NpgsqlCommand($"ALTER ROLE syslog_backup PASSWORD '{secret}'", c);
+                await cmd.ExecuteNonQueryAsync().ConfigureAwait(false);
+                var root = JsonNode.Parse(await File.ReadAllTextAsync(settingsPath).ConfigureAwait(false))!.AsObject();
+                var backup = root["Backup"] as JsonObject ?? new JsonObject();
+                root["Backup"] = backup;
+                var cs = new NpgsqlConnectionStringBuilder(s.Backup.ConnectionString) { Password = secret };
+                backup["ConnectionString"] = cs.ConnectionString;
+                backup["Enabled"] = true;
+                File.Copy(settingsPath, settingsPath + ".before-backup-setup", overwrite: true);
+                await File.WriteAllTextAsync(settingsPath, SettingsMerge.Format(root)).ConfigureAwait(false);
+                s.Backup.ConnectionString = cs.ConnectionString;
+                s.Backup.Enabled = true;
+                Step("backup role password generated and stored in appsettings.json; Backup:Enabled set to true", () => (true, ""));
+            }
+            catch (Exception e) when (e is NpgsqlException or IOException or UnauthorizedAccessException)
+            {
+                Step("set the backup role password", () => (false, Backups.Plain(e)));
+                return 1;
+            }
+        }
+        if (!await ArchivingOnAsync(s).ConfigureAwait(false))
+        {
+            Console.WriteLine($"  ....  restarting {pg.Name} so that WAL archiving starts (a few seconds; Witness spools meanwhile)");
+            try
+            {
+                using var sc = new System.ServiceProcess.ServiceController(pg.Name);
+                sc.Stop();
+                sc.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Stopped, TimeSpan.FromMinutes(3));
+                sc.Start();
+                sc.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Running, TimeSpan.FromMinutes(3));
+                await Task.Delay(5000).ConfigureAwait(false);
+                Step($"{pg.Name} restarted", () => (true, ""));
+            }
+            catch (Exception e) when (e is InvalidOperationException or System.ServiceProcess.TimeoutException)
+            {
+                Step($"restart {pg.Name}", () => (false, e.Message + " (restart it from Services, then run: backup setup again)"));
+                return 1;
+            }
+        }
         Console.WriteLine();
-        Console.WriteLine("Next (each line can be copied as it is):");
+        if (await CheckAsync(s).ConfigureAwait(false) != 0)
+        {
+            return 1;
+        }
+        var b = new Backups(s.Database.ConnectionString, s.Backup, NullLogger.Instance);
         Console.WriteLine();
-        Console.WriteLine($"  & \"{Path.Combine(bin, "psql.exe")}\" -U postgres -d syslog -v backup_dir={s.Backup.Directory.Replace('\\', '/')} -f schema\\003_backup.sql");
-        Console.WriteLine($"  & \"{Path.Combine(bin, "psql.exe")}\" -U postgres -c \"\\password syslog_backup\"");
-        Console.WriteLine($"  Restart-Service {pg.Name}");
-        Console.WriteLine();
-        Console.WriteLine("Then in appsettings.json, Backup section: put that password in place of CHANGE_ME and set \"Enabled\": true.");
-        Console.WriteLine("Then:  .\\SyslogServer.exe backup check");
-        return 0;
+        Console.WriteLine("First base backup...");
+        var first = await b.RunBaseAsync(CancellationToken.None).ConfigureAwait(false);
+        Console.WriteLine(first.Ok ? "  OK: " + first.Summary : "  FAILED: " + first.Error);
+        if (!first.Ok)
+        {
+            return 1;
+        }
+        Console.WriteLine("Restore test (proves the backup can be restored; a few minutes per 10 GB)...");
+        var test = await b.RestoreTestAsync(CancellationToken.None).ConfigureAwait(false);
+        Console.WriteLine(test.Ok ? "  PASSED: " + test.Summary : "  FAILED: " + test.Error);
+        try
+        {
+            using var w = new System.ServiceProcess.ServiceController(Commands.ServiceName);
+            if (w.Status == System.ServiceProcess.ServiceControllerStatus.Running)
+            {
+                w.Stop();
+                w.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(60));
+                w.Start();
+                w.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Running, TimeSpan.FromSeconds(60));
+                Console.WriteLine("Witness restarted: nightly backups at " + s.Backup.At + ", restore test every " + s.Backup.RestoreTestDay + " at " + s.Backup.RestoreTestAt + ".");
+            }
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ServiceProcess.TimeoutException)
+        {
+            Console.WriteLine("Restart the Witness service yourself so it starts scheduling backups: Restart-Service SyslogServerV2 (" + e.Message + ")");
+        }
+        return test.Ok ? 0 : 1;
+    }
+
+    private static async Task<bool> HasSchemaAsync(Settings s, int version)
+    {
+        await using var c = new NpgsqlConnection(s.Database.ConnectionString);
+        await c.OpenAsync().ConfigureAwait(false);
+        await using var cmd = new NpgsqlCommand("SELECT count(*) FROM syslog.schema_version WHERE version = @v", c);
+        cmd.Parameters.AddWithValue("v", version);
+        return (long)(await cmd.ExecuteScalarAsync().ConfigureAwait(false))! > 0;
+    }
+
+    private static async Task<bool> ArchivingOnAsync(Settings s)
+    {
+        await using var c = new NpgsqlConnection(s.Database.ConnectionString);
+        await c.OpenAsync().ConfigureAwait(false);
+        await using var cmd = new NpgsqlCommand("SELECT current_setting('archive_mode') <> 'off' AND current_setting('archive_library') = 'basic_archive'", c);
+        return (bool)(await cmd.ExecuteScalarAsync().ConfigureAwait(false))!;
     }
 
     private static (bool, string) Icacls(string dir, string account)
@@ -239,6 +344,51 @@ public static class OpsCommands
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             return false;
+        }
+    }
+
+    /// <summary>hostlogs [status] | write | seal YYYY-MM-DD [YYYY-MM-DD]</summary>
+    public static async Task<int> HostLogsAsync(Settings s, string[] args)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        ArgumentNullException.ThrowIfNull(args);
+        var h = new HostLogs(s.Database.ConnectionString, s.HostLogs, new Syslog.Reports.HostNames(s.Hosts));
+        switch (args.FirstOrDefault()?.ToLowerInvariant() ?? "status")
+        {
+            case "write":
+                Console.WriteLine("  " + (await h.TickAsync(DateTime.Now, CancellationToken.None).ConfigureAwait(false) is { Length: > 0 } r ? r : "up to date"));
+                return 0;
+            case "seal":
+            {
+                if (args.Length < 2)
+                {
+                    Console.WriteLine("Usage: SyslogServer.exe hostlogs seal YYYY-MM-DD [last YYYY-MM-DD]   (writes those days' files in full from the database)");
+                    return 2;
+                }
+                var from = DateOnly.ParseExact(args[1], "yyyy-MM-dd", Inv);
+                var to = args.Length > 2 ? DateOnly.ParseExact(args[2], "yyyy-MM-dd", Inv) : from;
+                for (var d = from; d <= to; d = d.AddDays(1))
+                {
+                    Console.WriteLine("  " + await h.SealAsync(d, CancellationToken.None).ConfigureAwait(false));
+                }
+                return 0;
+            }
+            default:
+            {
+                var st = h.LoadState();
+                Console.WriteLine($"Folder: {s.HostLogs.Directory} ({(s.HostLogs.Enabled ? "on" : "OFF")}, format {s.HostLogs.Format}, every {s.HostLogs.IntervalMinutes} min, gzip after {s.HostLogs.CompressAfterDays} days, keep {s.HostLogs.KeepDays} days)");
+                Console.WriteLine(st.LastOk == default ? "Not written yet." : $"Last written {st.LastOk.ToLocalTime():yyyy-MM-dd HH:mm}; writing since {st.Since:yyyy-MM-dd}; sealed days: {string.Join(", ", st.Sealed.TakeLast(7).Select(d => d.ToString("MM-dd", Inv)))}");
+                if (Directory.Exists(s.HostLogs.Directory))
+                {
+                    foreach (var d in new DirectoryInfo(s.HostLogs.Directory).GetDirectories().Where(d => d.Name != "_manifest").OrderBy(d => d.Name, StringComparer.OrdinalIgnoreCase))
+                    {
+                        var files = d.GetFiles("syslog_*");
+                        Console.WriteLine($"  {d.Name,-30} {files.Length,4} file(s)  {Backups.Mb(files.Sum(f => f.Length)),9}  newest {files.MaxBy(f => f.Name)?.Name}");
+                    }
+                }
+                Console.WriteLine("To write older days from the database: SyslogServer.exe hostlogs seal 2026-12-01 2026-12-07");
+                return 0;
+            }
         }
     }
 

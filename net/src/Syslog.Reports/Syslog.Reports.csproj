@@ -6,6 +6,7 @@
     <PackageReference Include="Npgsql" />
     <PackageReference Include="MailKit" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <InternalsVisibleTo Include="Syslog.Tests" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Syslog.Core/Syslog.Core.csproj" />

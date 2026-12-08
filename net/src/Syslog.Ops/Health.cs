@@ -23,6 +23,8 @@ public sealed class HealthSettings
     public int MinFreePercent { get; set; } = 5;
     public int BackupMaxAgeHours { get; set; } = 26;
     public int RestoreTestMaxAgeDays { get; set; } = 8;
+    /// <summary>A weekly packet not signed off (review sign) within this many days is an alert (0 = off).</summary>
+    public int ReviewDueDays { get; set; } = 7;
     /// <summary>Where the current health is written; empty = health.json beside status.json.</summary>
     public string File { get; set; } = "";
 }
@@ -46,6 +48,8 @@ public sealed record Problem(string Key, string Text)
         "backup_old" => "No recent backup",
         "restore_test_failed" => "Restore test FAILED",
         "restore_test_old" => "No recent restore test",
+        "hostlogs_stalled" => "Host log files not updating",
+        "review_overdue" => "Weekly packet not signed off",
         _ => Key,
     };
 

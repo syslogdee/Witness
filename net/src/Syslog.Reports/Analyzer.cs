@@ -60,9 +60,11 @@ public sealed class Analysis
 /// Reads every message in a period once (read-only) and evaluates the watchlist, coverage and
 /// statistics. Collection is never touched: this only reads what is already stored.
 /// </summary>
-public sealed class Analyzer(string connectionString, Watchlist watchlist)
+public sealed class Analyzer(string connectionString, Watchlist watchlist, HostNames? names = null)
 {
-    private const int MaxHitsPerRule = 5000;
+    private readonly HostNames _names = names ?? HostNames.None;
+    private const int MaxHitsPerRule = 20_000;
+    private const int MaxHitsContext = 200_000;     // "context" rules (successful logons) feed correlations
     private readonly TimeZoneInfo _zone = TimeZoneInfo.Local;
 
     public async Task<Analysis> RunAsync(DateTimeOffset from, DateTimeOffset to, bool baseline, bool integrity, CancellationToken ct)
@@ -100,7 +102,7 @@ public sealed class Analyzer(string connectionString, Watchlist watchlist)
                 var id = rd.GetInt64(0);
                 var at = new DateTimeOffset(rd.GetDateTime(1), TimeSpan.Zero);
                 var ip = rd.IsDBNull(2) ? "" : rd.GetString(2);
-                var host = rd.IsDBNull(3) ? ip : rd.GetString(3);
+                var host = _names.Name(ip, rd.IsDBNull(3) ? null : rd.GetString(3));
                 var sev = rd.IsDBNull(4) ? (short)-1 : rd.GetInt16(4);
                 int? ev = rd.IsDBNull(5) ? null : rd.GetInt32(5);
                 var message = rd.IsDBNull(6) ? "" : rd.GetString(6);
@@ -182,6 +184,10 @@ public sealed class Analyzer(string connectionString, Watchlist watchlist)
         {
             Evaluate(res);
         }
+        foreach (var c in watchlist.Correlations.Where(c => c.Enabled))
+        {
+            a.Rules[c.Id] = Correlate(c, a);
+        }
         Coverage(a);
         if (baseline)
         {
@@ -203,12 +209,23 @@ public sealed class Analyzer(string connectionString, Watchlist watchlist)
         {
             return;                                     // counted; a few examples are enough
         }
-        if (res.Hits.Count >= MaxHitsPerRule)
+        if (res.Hits.Count >= (res.Rule.Flag == "context" ? MaxHitsContext : MaxHitsPerRule))
         {
             return;
         }
-        var excerpt = text.Length > 300 ? text[..300] : text;
-        res.Hits.Add(new Hit(id, at, host, Fields.User(text, windows), Fields.SourceIp(text, windows), ev, excerpt));
+        var excerpt = text.Length > (res.Rule.Flag == "context" ? 160 : 300) ? text[..(res.Rule.Flag == "context" ? 160 : 300)] : text;
+        res.Hits.Add(new Hit(id, at, host, CleanUser(Fields.User(text, windows)), Fields.SourceIp(text, windows), ev, excerpt));
+    }
+
+    /// <summary>"CN=tempsvc,OU=Users,DC=corp,DC=local" is shown as "tempsvc".</summary>
+    internal static string? CleanUser(string? u)
+    {
+        if (u is null || !u.StartsWith("CN=", StringComparison.OrdinalIgnoreCase))
+        {
+            return u;
+        }
+        var comma = u.IndexOf(',', StringComparison.Ordinal);
+        return comma > 3 ? u[3..comma] : u[3..];
     }
 
     private bool Excluded(WatchRule r, string? user)
@@ -248,7 +265,7 @@ public sealed class Analyzer(string connectionString, Watchlist watchlist)
                 {
                     var hs = g.OrderBy(h => h.At).ToList();
                     res.Findings.Add(new Finding(r, "after hours", hs[0].Host, hs[0].User, hs[0].Ip, hs[0].At, hs[^1].At, hs.Count,
-                                                 $"{hs.Count} outside business hours", hs[0].Excerpt));
+                                                 hs.Count == 1 ? "once" : $"{hs.Count} times", hs[0].Excerpt));
                 }
                 break;
 
@@ -292,6 +309,93 @@ public sealed class Analyzer(string connectionString, Watchlist watchlist)
                 }
                 break;
         }
+    }
+
+    /// <summary>Evaluates one correlation over the hits the rules collected.</summary>
+    private RuleResult Correlate(Correlation c, Analysis a)
+    {
+        var res = new RuleResult(c.AsRule());
+        var window = TimeSpan.FromMinutes(c.WithinMinutes);
+        var origin = new Dictionary<long, string>();
+        List<Hit> HitsOf(IEnumerable<string> ids, IEnumerable<string>? exclude = null)
+        {
+            var ex = new HashSet<string>(exclude ?? [], StringComparer.Ordinal);
+            var rules = ids.SelectMany(id => id == "*high"
+                    ? a.Rules.Values.Where(r => r.Rule.Severity == "high" && r.Rule.Flag is not ("context" or "correlation") && !ex.Contains(r.Rule.Id))
+                    : a.Rules.TryGetValue(id, out var r) ? [r] : [])
+                .DistinctBy(r => r.Rule.Id);
+            foreach (var r in rules)
+            {
+                foreach (var h in r.Hits)
+                {
+                    origin.TryAdd(h.Id, r.Rule.Title);
+                }
+            }
+            return rules.SelectMany(r => r.Hits).Where(h => !watchlist.IsIgnoredAccount(h.User)).DistinctBy(h => h.Id).OrderBy(h => h.At).ToList();
+        }
+        var first = HitsOf(c.First).GroupBy(h => Key(h, c.Same)).Where(g => g.Key.Length > 0).ToDictionary(g => g.Key, g => g.ToList(), StringComparer.Ordinal);
+        if (c.Kind == "sequence")
+        {
+            var then = HitsOf(c.Then, c.First).Where(h => first.ContainsKey(Key(h, c.Same)));
+            var lastFinding = new Dictionary<string, DateTimeOffset>(StringComparer.Ordinal);
+            foreach (var t in then)
+            {
+                var key = Key(t, c.Same);
+                if (lastFinding.TryGetValue(key, out var lf) && t.At - lf <= window)
+                {
+                    continue;                                   // already reported for this burst
+                }
+                var before = first[key].Where(h => h.At <= t.At && t.At - h.At <= window && h.Id != t.Id).ToList();
+                if (before.Count < c.FirstCount)
+                {
+                    continue;
+                }
+                lastFinding[key] = t.At;
+                res.Total++;
+                res.Hits.Add(t);
+                res.ByHost[t.Host] = res.ByHost.GetValueOrDefault(t.Host) + 1;
+                res.Findings.Add(new Finding(res.Rule, "pattern", t.Host, t.User ?? before[^1].User, t.Ip ?? before[^1].Ip, before[0].At, t.At,
+                    before.Count + 1, $"{before.Count} x {Titles(origin, before)}, then {Titles(origin, [t])} at {Html.Local(t.At)}", t.Excerpt));
+            }
+        }
+        else
+        {
+            foreach (var (_, hs) in first)
+            {
+                var i = 0;
+                while (i < hs.Count)
+                {
+                    var j = i;
+                    while (j + 1 < hs.Count && hs[j + 1].At - hs[i].At <= window)
+                    {
+                        j++;
+                    }
+                    var span = hs.GetRange(i, j - i + 1);
+                    var values = span.Select(h => Key(h, [c.Distinct!])).Where(v => v.Length > 0).Distinct(StringComparer.Ordinal).ToList();
+                    if (values.Count >= c.DistinctCount)
+                    {
+                        res.Total++;
+                        res.Hits.Add(span[0]);
+                        res.ByHost[span[0].Host] = res.ByHost.GetValueOrDefault(span[0].Host) + 1;
+                        res.Findings.Add(new Finding(res.Rule, "pattern", span[0].Host, null, span[0].Ip, span[0].At, span[^1].At, span.Count,
+                            $"{values.Count} different {(c.Distinct == "user" ? "accounts" : c.Distinct == "host" ? "systems" : "addresses")} in {Span(span[^1].At - span[0].At)}: " +
+                            string.Join(", ", values.Take(8).Select(v => v.ToLowerInvariant())) + (values.Count > 8 ? ", ..." : ""), span[0].Excerpt));
+                        i = j + 1;
+                    }
+                    else
+                    {
+                        i++;
+                    }
+                }
+            }
+        }
+        return res;
+    }
+
+    private static string Titles(Dictionary<long, string> origin, List<Hit> hits)
+    {
+        var titles = hits.Select(h => origin.GetValueOrDefault(h.Id)).OfType<string>().Distinct().Take(2).ToList();
+        return titles.Count == 0 ? "event" : string.Join(" / ", titles).ToLowerInvariant();
     }
 
     /// <summary>The grouping key, or "" when a grouping field could not be found in the message.</summary>

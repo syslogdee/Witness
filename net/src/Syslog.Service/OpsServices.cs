@@ -194,6 +194,59 @@ public sealed partial class HealthService(Settings settings, ILogger<HealthServi
     }
 }
 
+/// <summary>Writes the per-host daily log files every few minutes and seals finished days.</summary>
+public sealed partial class HostLogService(Settings settings, ILogger<HostLogService> log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        if (!settings.HostLogs.Enabled)
+        {
+            return;
+        }
+        var writer = new HostLogs(settings.Database.ConnectionString, settings.HostLogs, new HostNames(settings.Hosts));
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(75), stoppingToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(Math.Max(1, settings.HostLogs.IntervalMinutes)));
+        do
+        {
+            try
+            {
+                var r = await writer.TickAsync(DateTime.Now, stoppingToken).ConfigureAwait(false);
+                if (r.Contains("sealed", StringComparison.Ordinal) || r.Contains("compressed", StringComparison.Ordinal))
+                {
+                    Log.Done(log, r);
+                }
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+#pragma warning disable CA1031 // keeps going; the health monitor alerts if this stays broken
+            catch (Exception e)
+#pragma warning restore CA1031
+            {
+                Log.Failed(log, e.Message);
+            }
+        }
+        while (await BackupScheduler.Wait(timer, stoppingToken).ConfigureAwait(false));
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(6301, LogLevel.Information, "Host log files: {Summary}")]
+        public static partial void Done(ILogger log, string summary);
+
+        [LoggerMessage(6302, LogLevel.Error, "Host log files: {Error}")]
+        public static partial void Failed(ILogger log, string error);
+    }
+}
+
 /// <summary>One health check: gather facts, evaluate, update the alert state and health.json.</summary>
 public sealed class HealthMonitor
 {
@@ -238,10 +291,49 @@ public sealed class HealthMonitor
             // the collector's own db_up decides "database down"
         }
         var problems = _eval.Evaluate(now, st, exists, db, reachable, Disks(db?.DataDirectory));
+        if (_s.HostLogs.Enabled)
+        {
+            var hl = new HostLogs(_s.Database.ConnectionString, _s.HostLogs, HostNames.None);
+            var last = File.Exists(hl.StatePath) ? hl.LoadState().LastOk : DateTime.MinValue;
+            var limit = TimeSpan.FromMinutes(Math.Max(15, 4 * _s.HostLogs.IntervalMinutes));
+            if (last != DateTime.MinValue && now - last > limit)
+            {
+                problems.Add(new Problem("hostlogs_stalled", $"The per-host log files have not been updated for {Problem.Ago(now - last)} (folder {_s.HostLogs.Directory}): see the service log."));
+            }
+        }
+        if (reachable && _s.Health.ReviewDueDays > 0)
+        {
+            var overdue = await OverdueReviewsAsync(ct).ConfigureAwait(false);
+            if (overdue > 0)
+            {
+                problems.Add(new Problem("review_overdue", $"{overdue} weekly audit packet(s) not signed off within {_s.Health.ReviewDueDays} days (AU-6): SyslogServer.exe review"));
+            }
+        }
         var events = _eval.Events.ToList();
         var changes = _state.Apply(problems, now, TimeSpan.FromHours(Math.Max(1, _s.Health.RemindHours)));
         Save(problems, now);
         return (problems, events, changes);
+    }
+
+    private async Task<int> OverdueReviewsAsync(CancellationToken ct)
+    {
+        try
+        {
+            await using var c = new NpgsqlConnection(_s.Database.ConnectionString);
+            await c.OpenAsync(ct).ConfigureAwait(false);
+            await using var cmd = new NpgsqlCommand("""
+                SELECT count(*) FROM syslog.report_runs r
+                 WHERE r.job = 'weekly' AND r.status = 'done' AND r.finished_at < now() - make_interval(days => @d)
+                   AND r.period_start > now() - interval '70 days'
+                   AND NOT EXISTS (SELECT 1 FROM syslog.report_reviews v WHERE v.job = 'weekly' AND v.period_start = r.period_start::date)
+                """, c);
+            cmd.Parameters.AddWithValue("d", _s.Health.ReviewDueDays);
+            return (int)(long)(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false))!;
+        }
+        catch (PostgresException e) when (e.SqlState == "42P01")
+        {
+            return 0;   // schema 004 not applied yet
+        }
     }
 
     public async Task MailAsync(List<Problem> problems, List<Problem> events, AlertState.Changes c, CancellationToken ct)

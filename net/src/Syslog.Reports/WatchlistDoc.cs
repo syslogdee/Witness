@@ -51,6 +51,20 @@ public static partial class WatchlistDoc
          .AppendLine("- **Windows:** the audit policy required by the Windows Server STIG, and the forwarder sending the Security, System and Application logs (plus Defender, Firewall and AppLocker logs for those rules).")
          .AppendLine("- **RHEL 8:** the auditd rules required by the RHEL 8 STIG, with audit records reaching syslog (`active = yes` in `/etc/audit/plugins.d/syslog.conf`); otherwise rules that match `type=` or `key=` see nothing. sshd, sudo and PAM messages arrive through normal syslog either way.")
          .AppendLine("- **Network devices:** login and configuration-change logging enabled (Cisco: `login on-failure log`, `login on-success log`, `archive log config`).");
+        var corr = w.Correlations.Where(c => c.Enabled).ToList();
+        if (corr.Count > 0)
+        {
+            b.AppendLine().AppendLine("## Correlations").AppendLine()
+             .AppendLine("Patterns across rules, each reported as its own item.").AppendLine()
+             .AppendLine("| Id | Severity | Pattern | Window | NIST |").AppendLine("| --- | --- | --- | --- | --- |");
+            foreach (var c in corr)
+            {
+                var pattern = c.Kind == "sequence"
+                    ? $"{c.FirstCount}+ of {string.Join(", ", c.First)}, then {string.Join(", ", c.Then)}, same {string.Join(" + ", c.Same)}"
+                    : $"{string.Join(", ", c.First)} from one {string.Join(" + ", c.Same)} for {c.DistinctCount}+ different {c.Distinct}";
+                b.AppendLine(System.Globalization.CultureInfo.InvariantCulture, $"| {c.Id} | {c.Severity} | **{c.Title}**: {pattern} | {c.WithinMinutes} min | {string.Join(", ", c.Nist)} |");
+            }
+        }
         return b.ToString();
     }
 

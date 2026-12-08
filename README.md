@@ -2,7 +2,7 @@
 
 *Every event, on the record.*
 
-An in-house syslog server for Windows Server: PostgreSQL storage with a tamper-evident hash chain, daily and weekly audit reports mapped to NIST SP 800-53 Rev 5, nightly backups with continuous WAL archiving and a weekly automatic restore test, and e-mail health alerts.
+An in-house syslog server for Windows Server: PostgreSQL storage with a tamper-evident hash chain, daily and weekly audit reports mapped to NIST SP 800-53 Rev 5, nightly backups with continuous WAL archiving and a weekly automatic restore test, e-mail health alerts, review sign-off with a copy-ready logbook entry, and per-host daily log files. Upgrades are one command.
 
 
 | Folder | What it is |

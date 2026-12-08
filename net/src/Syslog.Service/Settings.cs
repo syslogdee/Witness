@@ -32,6 +32,8 @@ public sealed class Settings
     public Syslog.Reports.EmailSettings Email { get; set; } = new();
     public Syslog.Ops.BackupSettings Backup { get; set; } = new();
     public Syslog.Ops.HealthSettings Health { get; set; } = new();
+    public Syslog.Reports.HostSettings Hosts { get; set; } = new();
+    public Syslog.Ops.HostLogSettings HostLogs { get; set; } = new();
 
     /// <summary>Where the health monitor writes its state: Health:File, else health.json beside status.json.</summary>
     public string HealthFile => !string.IsNullOrWhiteSpace(Health.File) ? Health.File
