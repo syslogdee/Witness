@@ -1,0 +1,385 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Npgsql;
+using Syslog.Ops;
+using Syslog.Reports;
+
+namespace Syslog.Service;
+
+/// <summary>
+/// Runs the nightly base backup and the weekly restore test, apart from collection. Checks every
+/// minute what is due (Backups.DueAsync), so a run missed while the service was stopped happens
+/// as soon as it starts again. A failure is logged, audited, recorded in backup_runs (which the
+/// health monitor reads and alerts on) and retried.
+/// </summary>
+public sealed partial class BackupScheduler(Settings settings, ILogger<BackupScheduler> log) : BackgroundService
+{
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        if (!settings.Backup.Enabled)
+        {
+            Log.Disabled(log);
+            return;
+        }
+        var backups = new Backups(settings.Database.ConnectionString, settings.Backup, log);
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(45), stoppingToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        using var timer = new PeriodicTimer(TimeSpan.FromMinutes(1));
+        do
+        {
+            try
+            {
+                var (baseDue, testDue) = await backups.DueAsync(DateTime.Now, stoppingToken).ConfigureAwait(false);
+                if (baseDue)
+                {
+                    var r = await backups.RunBaseAsync(stoppingToken).ConfigureAwait(false);
+                    if (r.Ok)
+                    {
+                        Log.Done(log, r.Summary);
+                    }
+                }
+                else if (testDue)
+                {
+                    var r = await backups.RestoreTestAsync(stoppingToken).ConfigureAwait(false);
+                    if (r.Ok)
+                    {
+                        Log.Done(log, r.Summary);
+                    }
+                    await MailRestoreTestAsync(r, stoppingToken).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+#pragma warning disable CA1031 // the scheduler keeps going; the error is logged and the job tried again
+            catch (Exception e)
+#pragma warning restore CA1031
+            {
+                Log.SchedulerError(log, e.Message, e);
+            }
+        }
+        while (await Wait(timer, stoppingToken).ConfigureAwait(false));
+    }
+
+    private async Task MailRestoreTestAsync(BackupResult r, CancellationToken ct)
+    {
+        var mailer = new Mailer(settings.Email);
+        if (!mailer.Ready || (r.Ok && !settings.Backup.EmailRestoreTest))
+        {
+            return;
+        }
+        var subject = r.Ok ? "[OK] Witness: restore test passed" : "[ALERT] Witness: restore test FAILED";
+        var text = r.Ok ? r.Summary : $"Restore test of {r.Name} failed: {r.Error}";
+        try
+        {
+            await mailer.SendAsync(subject, $"<p>{WebUtility.HtmlEncode(text)}</p><p>{WebUtility.HtmlEncode(Environment.MachineName)}, {DateTime.Now:yyyy-MM-dd HH:mm}. Recorded in the audit log.</p>",
+                                   text, null, null, ct).ConfigureAwait(false);
+        }
+#pragma warning disable CA1031 // the result is already in the log, the audit log and backup_runs
+        catch (Exception e) when (e is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            Log.MailFailed(log, e.Message);
+        }
+    }
+
+    internal static async Task<bool> Wait(PeriodicTimer t, CancellationToken ct)
+    {
+        try
+        {
+            return await t.WaitForNextTickAsync(ct).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return false;
+        }
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(6101, LogLevel.Information, "Backups are disabled (Backup:Enabled is false)")]
+        public static partial void Disabled(ILogger log);
+
+        [LoggerMessage(6102, LogLevel.Information, "{Summary}")]
+        public static partial void Done(ILogger log, string summary);
+
+        [LoggerMessage(6103, LogLevel.Error, "Backup scheduler error (retrying next minute): {Error}")]
+        public static partial void SchedulerError(ILogger log, string error, Exception exception);
+
+        [LoggerMessage(6104, LogLevel.Error, "Could not e-mail the restore test result: {Error}")]
+        public static partial void MailFailed(ILogger log, string error);
+    }
+}
+
+/// <summary>
+/// Watches Witness and what it depends on, from outside the collection path: status.json (written
+/// by the collector), the database's archiver statistics and backup_runs, and free disk space.
+/// Sends one e-mail per check listing what went wrong, what is still wrong (every RemindHours)
+/// and what was fixed; logs the same to the service log and the event log; writes health.json.
+/// </summary>
+public sealed partial class HealthService(Settings settings, ILogger<HealthService> log) : BackgroundService
+{
+    private static readonly JsonSerializerOptions Indented = new() { WriteIndented = true };
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        if (!settings.Health.Enabled)
+        {
+            return;
+        }
+        var monitor = new HealthMonitor(settings);
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(60), stoppingToken).ConfigureAwait(false);   // let collection settle
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Math.Max(15, settings.Health.CheckSeconds)));
+        do
+        {
+            try
+            {
+                var (problems, events, changes) = await monitor.CheckAsync(stoppingToken).ConfigureAwait(false);
+                foreach (var p in changes.New.Concat(events))
+                {
+                    Log.Problem(log, p.Text);
+                }
+                foreach (var (p, lasted) in changes.Cleared)
+                {
+                    Log.Cleared(log, p.Text, HealthMonitor.Ago(lasted));
+                }
+                if (changes.New.Count + changes.Reminders.Count + changes.Cleared.Count + events.Count > 0)
+                {
+                    await monitor.MailAsync(problems, events, changes, stoppingToken).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+#pragma warning disable CA1031 // the monitor keeps going
+            catch (Exception e)
+#pragma warning restore CA1031
+            {
+                Log.MonitorError(log, e.Message);
+            }
+        }
+        while (await BackupScheduler.Wait(timer, stoppingToken).ConfigureAwait(false));
+    }
+
+    internal static JsonSerializerOptions Json => Indented;
+
+    private static partial class Log
+    {
+        [LoggerMessage(6201, LogLevel.Error, "HEALTH: {Text}")]
+        public static partial void Problem(ILogger log, string text);
+
+        [LoggerMessage(6202, LogLevel.Information, "HEALTH fixed after {Lasted}: {Text}")]
+        public static partial void Cleared(ILogger log, string text, string lasted);
+
+        [LoggerMessage(6203, LogLevel.Warning, "Health check error: {Error}")]
+        public static partial void MonitorError(ILogger log, string error);
+    }
+}
+
+/// <summary>One health check: gather facts, evaluate, update the alert state and health.json.</summary>
+public sealed class HealthMonitor
+{
+    private readonly Settings _s;
+    private readonly HealthEvaluator _eval;
+    private readonly AlertState _state;
+
+    public HealthMonitor(Settings s)
+    {
+        _s = s;
+        _eval = new HealthEvaluator(s.Health, s.Backup.Enabled);
+        _state = Load(s.HealthFile);
+    }
+
+    public async Task<(List<Problem> Problems, List<Problem> Events, AlertState.Changes Changes)> CheckAsync(CancellationToken ct)
+    {
+        var now = DateTime.UtcNow;
+        StatusFacts? st = null;
+        var statusFile = _s.Status.File;
+        var exists = !string.IsNullOrWhiteSpace(statusFile) && File.Exists(statusFile);
+        if (exists)
+        {
+            try
+            {
+                st = StatusFacts.Parse(await File.ReadAllTextAsync(statusFile, ct).ConfigureAwait(false));
+            }
+            catch (IOException)
+            {
+                // being replaced right now; the next check reads it
+                exists = true;
+            }
+        }
+        DbFacts? db = null;
+        var reachable = false;
+        try
+        {
+            db = await HealthEvaluator.ReadDbAsync(_s.Database.ConnectionString, ct).ConfigureAwait(false);
+            reachable = db is not null;
+        }
+        catch (Exception e) when (e is NpgsqlException or InvalidOperationException or TimeoutException)
+        {
+            // the collector's own db_up decides "database down"
+        }
+        var problems = _eval.Evaluate(now, st, exists, db, reachable, Disks(db?.DataDirectory));
+        var events = _eval.Events.ToList();
+        var changes = _state.Apply(problems, now, TimeSpan.FromHours(Math.Max(1, _s.Health.RemindHours)));
+        Save(problems, now);
+        return (problems, events, changes);
+    }
+
+    public async Task MailAsync(List<Problem> problems, List<Problem> events, AlertState.Changes c, CancellationToken ct)
+    {
+        var mailer = new Mailer(_s.Email);
+        if (!mailer.Ready)
+        {
+            return;
+        }
+        var bad = c.New.Count + events.Count > 0;
+        static string More(int n) => n > 1 ? $" (+{n - 1} more)" : "";
+        var newOnes = c.New.Concat(events).ToList();
+        var subject = bad ? $"[ALERT] Witness: {newOnes[0].Title}{More(newOnes.Count)}"
+                    : c.Reminders.Count > 0 ? $"[STILL WRONG] Witness: {c.Reminders[0].Title}{More(problems.Count)}"
+                    : $"[OK] Witness: fixed: {c.Cleared[0].Problem.Title}{More(c.Cleared.Count)}";
+        var html = new StringBuilder($"<p><b>Witness on {WebUtility.HtmlEncode(Environment.MachineName)}</b>, {DateTime.Now:yyyy-MM-dd HH:mm}</p>");
+        var text = new StringBuilder();
+        void Section(string title, IEnumerable<string> lines)
+        {
+            var l = lines.ToList();
+            if (l.Count == 0)
+            {
+                return;
+            }
+            html.Append($"<p><b>{title}</b></p><ul>");
+            text.Append(title).Append('\n');
+            foreach (var x in l)
+            {
+                html.Append("<li>").Append(WebUtility.HtmlEncode(x)).Append("</li>");
+                text.Append(" - ").Append(x).Append('\n');
+            }
+            html.Append("</ul>");
+        }
+        Section("New problems", c.New.Concat(events).Select(p => p.Text));
+        Section("Fixed", c.Cleared.Select(x => $"{x.Problem.Text} (lasted {Ago(x.Lasted)})"));
+        Section(c.New.Count > 0 ? "Also still wrong" : "Still wrong", problems.Where(p => c.New.All(n => n.Key != p.Key)).Select(p => p.Text));
+        html.Append("<p>Current state: health.json. Details: the service log and the Application event log.</p>");
+        await mailer.SendAsync(subject, html.ToString(), text.ToString(), null, null, ct).ConfigureAwait(false);
+    }
+
+    internal static string Ago(TimeSpan t) => Problem.Ago(t);
+
+    private IEnumerable<DiskFacts> Disks(string? dataDirectory)
+    {
+        var places = new List<(string Label, string? Path)>
+        {
+            ("status and logs", _s.Status.File), ("service logs", _s.Log.Directory), ("spool", _s.Database.SpoolDirectory),
+            ("reports", _s.Reports.Directory), ("PostgreSQL data", dataDirectory),
+        };
+        if (_s.Backup.Enabled)
+        {
+            places.Add(("backups", _s.Backup.Directory));
+        }
+        var seen = new Dictionary<string, List<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (label, path) in places.Where(p => !string.IsNullOrWhiteSpace(p.Path)))
+        {
+            string? root;
+            try
+            {
+                root = Path.GetPathRoot(Path.GetFullPath(path!));
+            }
+            catch (ArgumentException)
+            {
+                continue;
+            }
+            if (string.IsNullOrEmpty(root))
+            {
+                continue;
+            }
+            if (!seen.TryGetValue(root, out var labels))
+            {
+                seen[root] = labels = [];
+            }
+            labels.Add(label);
+        }
+        foreach (var (root, labels) in seen)
+        {
+            DiskFacts? d = null;
+            try
+            {
+                var di = new DriveInfo(root);
+                if (di.IsReady)
+                {
+                    d = new DiskFacts(string.Join(", ", labels), root, di.AvailableFreeSpace, di.TotalSize);
+                }
+            }
+            catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException)
+            {
+                // not a local disk; skip
+            }
+            if (d is not null)
+            {
+                yield return d;
+            }
+        }
+    }
+
+    private sealed class HealthFile
+    {
+        public DateTime CheckedAt { get; set; }
+        public bool Healthy { get; set; }
+        public List<string> Problems { get; set; } = [];
+        public Dictionary<string, AlertState.Entry> Open { get; set; } = [];
+    }
+
+    private void Save(List<Problem> problems, DateTime now)
+    {
+        try
+        {
+            var f = new HealthFile { CheckedAt = now, Healthy = problems.Count == 0, Problems = problems.Select(p => p.Text).ToList(), Open = _state.Open };
+            Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(_s.HealthFile))!);
+            var tmp = _s.HealthFile + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(f, HealthService.Json));
+            File.Move(tmp, _s.HealthFile, overwrite: true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // the e-mail and the logs still carry it
+        }
+    }
+
+    private static AlertState Load(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                var f = JsonSerializer.Deserialize<HealthFile>(File.ReadAllText(path));
+                if (f is not null)
+                {
+                    return new AlertState { Open = new Dictionary<string, AlertState.Entry>(f.Open, StringComparer.Ordinal) };
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException)
+        {
+            // start fresh
+        }
+        return new AlertState();
+    }
+}

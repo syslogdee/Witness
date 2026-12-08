@@ -30,6 +30,12 @@ public sealed class Settings
     public CompareSettings Compare { get; set; } = new();
     public Syslog.Reports.ReportSettings Reports { get; set; } = new();
     public Syslog.Reports.EmailSettings Email { get; set; } = new();
+    public Syslog.Ops.BackupSettings Backup { get; set; } = new();
+    public Syslog.Ops.HealthSettings Health { get; set; } = new();
+
+    /// <summary>Where the health monitor writes its state: Health:File, else health.json beside status.json.</summary>
+    public string HealthFile => !string.IsNullOrWhiteSpace(Health.File) ? Health.File
+        : Path.Combine(Path.GetDirectoryName(Path.GetFullPath(string.IsNullOrWhiteSpace(Status.File) ? "status.json" : Status.File))!, "health.json");
 
     public StoreOptions ToStoreOptions() => new()
     {
@@ -101,6 +107,36 @@ public sealed class Settings
             if (!TimeOnly.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out _))
             {
                 p.Add($"{name} must be a time like 06:00");
+            }
+        }
+        foreach (var (name, value) in new[] { ("Backup:At", Backup.At), ("Backup:RestoreTestAt", Backup.RestoreTestAt) })
+        {
+            if (!TimeSpan.TryParseExact(value, @"hh\:mm", System.Globalization.CultureInfo.InvariantCulture, out _))
+            {
+                p.Add($"{name} must be a time like 01:30");
+            }
+        }
+        if (!Enum.GetNames<DayOfWeek>().Any(d => d.StartsWith(Backup.RestoreTestDay ?? "", StringComparison.OrdinalIgnoreCase)) || string.IsNullOrWhiteSpace(Backup.RestoreTestDay))
+        {
+            p.Add("Backup:RestoreTestDay must be a day such as Sun");
+        }
+        if (Backup.Enabled)
+        {
+            if (string.IsNullOrWhiteSpace(Backup.Directory))
+            {
+                p.Add("Backup:Directory is empty");
+            }
+            if (Backup.ConnectionString.Contains("CHANGE_ME", StringComparison.Ordinal))
+            {
+                p.Add("Backup:ConnectionString is not set (still CHANGE_ME): the syslog_backup password");
+            }
+            if (Backup.KeepDays < 1 || Backup.KeepAtLeast < 1)
+            {
+                p.Add("Backup:KeepDays and Backup:KeepAtLeast must be at least 1");
+            }
+            if (Backup.RestoreTestPort is < 1024 or > 65535 || Ports().Any(x => x.Port == Backup.RestoreTestPort))
+            {
+                p.Add("Backup:RestoreTestPort must be a free port between 1024 and 65535");
             }
         }
         if (Tls.Enabled && string.IsNullOrWhiteSpace(Tls.CertificateThumbprint) && string.IsNullOrWhiteSpace(Tls.PfxFile)

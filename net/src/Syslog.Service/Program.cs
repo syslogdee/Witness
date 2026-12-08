@@ -21,6 +21,9 @@ using Syslog.Verify;
 // SyslogServer.exe report due      make every report that is due and missing (what the service does)
 // SyslogServer.exe test-email      send one test message and show each step
 // SyslogServer.exe watchlist       check watchlist.json and write WATCHLIST.md beside it
+// SyslogServer.exe backup setup    (as administrator) backup folders, permissions, pg_hba.conf
+// SyslogServer.exe backup check|now|test-restore|list
+// SyslogServer.exe health          run the health checks once and show any problem
 // SyslogServer.exe install         install and start the Windows service (as administrator)
 // SyslogServer.exe uninstall       stop and remove the Windows service (data is kept)
 // SyslogServer.exe version
@@ -123,6 +126,12 @@ async Task<int?> RunCommandAsync()
         case "watchlist":
             return Commands.WatchlistCheck(settings);
 
+        case "backup":
+            return await OpsCommands.BackupAsync(settings, args.Skip(1).ToArray());
+
+        case "health":
+            return await OpsCommands.HealthAsync(settings);
+
         case "install":
             return Commands.Install(settings, baseDir);
 
@@ -133,7 +142,7 @@ async Task<int?> RunCommandAsync()
             return null;
 
         default:
-            Console.WriteLine($"Unknown command \"{args[0]}\". Commands: check, selftest, verify-db, send-test, loadtest, compare, replay, report, test-email, watchlist, install, uninstall, version");
+            Console.WriteLine($"Unknown command \"{args[0]}\". Commands: check, selftest, verify-db, send-test, loadtest, compare, replay, report, test-email, watchlist, backup, health, install, uninstall, version");
             return 2;
     }
 }
@@ -161,5 +170,7 @@ builder.Logging.AddFilter("Microsoft", LogLevel.Warning);
 builder.Services.AddSingleton(settings);
 builder.Services.AddHostedService<CollectorService>();
 builder.Services.AddHostedService<ReportScheduler>();
+builder.Services.AddHostedService<BackupScheduler>();
+builder.Services.AddHostedService<HealthService>();
 await builder.Build().RunAsync();
 return Environment.ExitCode;

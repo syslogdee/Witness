@@ -15,6 +15,7 @@ See the plan's "Design decisions" section, D1, for why C#.
 | `src/Syslog.Collector` | UDP, TCP and TLS listeners; per-listener counters; a listener loop can never be stopped by what a sender sends |
 | `src/Syslog.Service` | `SyslogServer.exe`: the Windows service, plus the report scheduler, and the commands check, selftest, verify-db, send-test, loadtest, compare, replay, report, test-email, watchlist, install, uninstall |
 | `src/Syslog.Reports` | Daily report and weekly audit packet: watchlist (`catalog/watchlist.json`, 85 rules mapped to NIST SP 800-53 Rev 5), one-pass analyzer, HTML and CSV writers, e-mail (MailKit), scheduled jobs with catch-up and an audit trail |
+| `src/Syslog.Ops` | Backups (nightly pg_basebackup, WAL archive retention, the weekly restore test into a temporary instance, prepare-restore for a real or point-in-time restore) and the health monitor (rules and the alert state: new, reminder, fixed) |
 | `src/Syslog.Verify` | The checks, shared by the test suite and the shipped .exe, and the golden corpus |
 | `tests/Syslog.Tests` | xUnit: one test per core check, plus the storage checks against a test database |
 | `tests/Syslog.SelfTest` | Developer harness: `--parity` for comparing with the Python reference |
@@ -35,6 +36,14 @@ Added in 0.4.0: a storage check that one day's integrity verifies clean when its
 are not consecutive in the chain (it fails on the 0.3.x function, passes on the fix), and
 the reports run end to end on a mock week (6,441 messages, 56 senders): every planted
 incident found, the packet e-mailed with its CSVs and hash file through a local SMTP server.
+
+Added in 0.5.0: 15 tests of the backup and health logic (WAL names as PostgreSQL computes
+them, pruning, every health rule, the alert state, the pg_hba.conf edit, the restore
+configuration). In the lab with archiving on: a base backup, the restore test passing
+(hash chain identical to live, rolled forward through the WAL archive), the test reproducing
+and then surviving a slow recovery, a point-in-time restore exact to the minute, and the
+health monitor e-mailing "database unreachable" during a PostgreSQL outage and "fixed"
+after it, with every message from the outage written from the spool.
 
 ## Releasing
 

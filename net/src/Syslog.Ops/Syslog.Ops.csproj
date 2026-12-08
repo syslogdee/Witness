@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Syslog.Ops</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Npgsql" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <InternalsVisibleTo Include="Syslog.Tests" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Syslog.Reports/Syslog.Reports.csproj" />
+  </ItemGroup>
+</Project>
