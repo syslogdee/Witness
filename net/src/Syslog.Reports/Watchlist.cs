@@ -132,6 +132,29 @@ public sealed class Watchlist
         return Site.BusinessHours.Days.Contains(day, StringComparer.OrdinalIgnoreCase) && t >= start && t < end;
     }
 
+    /// <summary>
+    /// Whether an account is left out of a rule: ignored accounts (SYSTEM and the like) for
+    /// threshold, after-hours and baseline rules; service accounts for after-hours and baseline;
+    /// privileged accounts for baseline.
+    /// </summary>
+    public bool Excludes(WatchRule r, string? user)
+    {
+        ArgumentNullException.ThrowIfNull(r);
+        if (user is null)
+        {
+            return false;
+        }
+        if (r.Flag is "after_hours" or "threshold" or "baseline" && IsIgnoredAccount(user))
+        {
+            return true;
+        }
+        if (r.Flag is "after_hours" or "baseline" && Site.ServiceAccounts.Contains(user, StringComparer.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+        return r.Flag == "baseline" && Site.PrivilegedAccounts.Contains(user, StringComparer.OrdinalIgnoreCase);
+    }
+
     public bool IsIgnoredAccount(string? user) =>
         user is not null && Site.IgnoreAccounts.Contains(user, StringComparer.OrdinalIgnoreCase);
 }

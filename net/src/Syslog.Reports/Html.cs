@@ -5,7 +5,7 @@ using System.Text;
 namespace Syslog.Reports;
 
 /// <summary>Small helpers for self-contained, printable, e-mail-safe HTML reports.</summary>
-internal static class Html
+public static class Html
 {
     public static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 

@@ -16,6 +16,7 @@ See the plan's "Design decisions" section, D1, for why C#.
 | `src/Syslog.Service` | `SyslogServer.exe`: the Windows service, plus the report scheduler, and the commands check, selftest, verify-db, send-test, loadtest, compare, replay, report, test-email, watchlist, install, uninstall |
 | `src/Syslog.Reports` | Daily report and weekly audit packet: watchlist (`catalog/watchlist.json`, 85 rules mapped to NIST SP 800-53 Rev 5), one-pass analyzer, HTML and CSV writers, e-mail (MailKit), scheduled jobs with catch-up and an audit trail |
 | `src/Syslog.Ops` | Backups (nightly pg_basebackup, WAL archive retention, the weekly restore test into a temporary instance, prepare-restore for a real or point-in-time restore) and the health monitor (rules and the alert state: new, reminder, fixed) |
+| `src/Witness.Notifier` | Windows tray app: notifications for new alerts, read from alerts.json |
 | `src/Syslog.Verify` | The checks, shared by the test suite and the shipped .exe, and the golden corpus |
 | `tests/Syslog.Tests` | xUnit: one test per core check, plus the storage checks against a test database |
 | `tests/Syslog.SelfTest` | Developer harness: `--parity` for comparing with the Python reference |
@@ -50,6 +51,12 @@ automatic backup setup, correlations (failures then success, password spray, new
 privileged change, logging turned off then activity), failed-login bursts at 3 in 30 minutes,
 the logbook entry and logbook items in both reports, review sign-off (schema 004), host names,
 and per-host daily log files sealed with SHA-256 manifests. 55 tests.
+
+Added in 0.7.0: real-time alerts (the watchlist and correlations evaluated live through the
+same RuleMatcher as the reports, one alert per incident, e-mail with an hourly cap and digest,
+schema 005) and Witness Notifier (WinForms tray app reading alerts.json). Fixed: a message with
+a NUL byte made convert_from fail the whole report query; raw is now decoded in Witness.
+64 tests.
 
 ## Releasing
 

@@ -29,7 +29,7 @@ public static class Upgrade
     };
 
     /// <summary>Schema files the upgrade applies; 003 (backups) is applied by "backup setup".</summary>
-    private static readonly (int Version, string File)[] Schemas = [(1, "001_schema.sql"), (2, "002_reports.sql"), (4, "004_review.sql")];
+    private static readonly (int Version, string File)[] Schemas = [(1, "001_schema.sql"), (2, "002_reports.sql"), (4, "004_review.sql"), (5, "005_alerts.sql")];
 
     public static async Task<int> RunAsync(string[] args)
     {
@@ -120,9 +120,30 @@ public static class Upgrade
             Ok("service", svc is null ? "not installed yet (run install afterwards)" : "already stopped");
         }
 
-        // 3. Files.
+        // 3. Files. (A running Witness Notifier holds its exe open: close it; it starts again at sign-in.)
         if (!samePlace)
         {
+            var closed = 0;
+            foreach (var p in System.Diagnostics.Process.GetProcessesByName("WitnessNotifier"))
+            {
+                using (p)
+                {
+                    try
+                    {
+                        p.Kill();
+                        p.WaitForExit(5000);
+                        closed++;
+                    }
+                    catch (Exception e) when (e is InvalidOperationException or System.ComponentModel.Win32Exception)
+                    {
+                        // already gone
+                    }
+                }
+            }
+            if (closed > 0)
+            {
+                Ok("Witness Notifier closed for the upgrade", "it starts again at each user's next sign-in");
+            }
             try
             {
                 var copied = CopyFiles(source, target, out var keptWatchlist);

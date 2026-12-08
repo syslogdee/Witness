@@ -1,25 +1,26 @@
 # Witness: installing beside the production server
 
-Release 0.6.1. The new server runs on the SAME machine as the current
+Release 0.7.0. The new server runs on the SAME machine as the current
 (production) syslog server until cutover, on its own ports, so the two never
 compete: the current server keeps UDP 514; the new one uses UDP 5514 and
 TCP 5468. Everything is one program, `SyslogServer.exe`, plus PostgreSQL.
 
 ## Upgrading (the production server today): one command
 
-0.6.0 brings everything since 0.3.1: daily reports and the weekly audit packet
-(with a copy-ready logbook entry and one logbook line per incident), failed-login
-bursts, lockouts and correlations, review sign-off, backups with a weekly restore
-test, health alerts, host names, and per-host daily log files. Collection is unchanged.
+0.7.0 brings everything since 0.3.1: real-time alerts (e-mail within seconds, and
+Witness Notifier on the desktop), daily reports and the weekly audit packet (with a
+copy-ready logbook entry and one logbook line per incident), failed-login bursts,
+lockouts and correlations, review sign-off, backups with a weekly restore test,
+health alerts, host names, and per-host daily log files. Collection is unchanged.
 
-1. Right-click `witness_0.6.1.zip`, Extract All, and type `C:\` as the
-   destination. That gives `C:\witness_0.6.1\SyslogServer.exe`.
+1. Right-click `witness_0.7.0.zip`, Extract All, and type `C:\` as the
+   destination. That gives `C:\witness_0.7.0\SyslogServer.exe`.
 2. PowerShell **as administrator**:
 
-       cd C:\witness_0.6.1
+       cd C:\witness_0.7.0
        .\SyslogServer.exe upgrade
 
-   (Afterwards `C:\witness_0.6.1` can be deleted; the program runs from `C:\SyslogV2`.)
+   (Afterwards `C:\witness_0.7.0` can be deleted; the program runs from `C:\SyslogV2`.)
 
 It does every step and prints one line per step:
 - finds the installed Witness (from the service), checks the new settings;
@@ -32,7 +33,7 @@ It does every step and prints one line per step:
   `config.ini`** the e-mail settings (server, port, sender, the same recipients,
   sign-in if any) and the host names (`[hostname]` lines);
 - asks for the PostgreSQL `postgres` password once and applies the database
-  updates (schema 002 and 004);
+  updates it needs (002, 004, 005);
 - starts the service, checks it is collecting, and sends a test e-mail.
 
 At the end it lists every settings change it made. If a step fails it stops
@@ -40,6 +41,35 @@ there and says why; nothing after that step is done.
 
 Within a few minutes of starting, Witness makes the daily reports it has data
 for (up to 14 days back) and last week's packet, and e-mails them.
+
+## Real-time alerts and Witness Notifier
+
+Every new message is checked against the watchlist within about 10 seconds.
+Each incident raises one alert: an always-rule (a lockout, a cleared audit log,
+an account added to Administrators...) at once; a failed-login run when the third
+failure within 30 minutes arrives; a correlation when its pattern completes
+(failures then a success, password spraying, a new account made privileged,
+logging turned off then other activity). Repeats of the same incident update
+that alert instead of raising another, so a long run is one e-mail.
+
+- **E-mail**: high-severity alerts by default (`Alerts:EmailMinimum`: high,
+  medium, low or none), at most 30 an hour; beyond that they are gathered into
+  one digest every 15 minutes.
+- **Witness Notifier**: a tray icon (a round W: green, orange, red) for whoever
+  is signed in to the server, with a Windows notification for each new alert
+  (medium and high by default, `Alerts:NotifyMinimum`). Double-click for the
+  list; right-click for the latest reports and "pause for 1 hour". Once, as
+  administrator:
+
+      cd C:\SyslogV2
+      .\SyslogServer.exe notifier install
+      .\SyslogServer.exe alerts test
+
+  The test alert should pop up within a few seconds, and arrive by e-mail.
+- **Recorded**: every alert is stored. `.\SyslogServer.exe alerts` lists them;
+  `alerts open` the unacknowledged ones; after dealing with one:
+  `.\SyslogServer.exe alerts ack 12 --by "Name"` (or `ack all`). Each
+  acknowledgement goes to the audit log.
 
 ## Setting up backups (once)
 
@@ -147,8 +177,11 @@ and in `pg_hba.conf` keep only the `127.0.0.1/32` and `::1/128` lines
 
 ## 2. Put the program in place
 
-Unzip `witness_0.6.1.zip` anywhere. It contains one folder,
-`witness_0.6.1`. Copy **the contents of that folder** into `C:\SyslogV2`,
+(This section is for a first installation only. To upgrade an installed Witness,
+do not copy files: use the upgrade command at the top of this file.)
+
+Unzip `witness_0.7.0.zip` anywhere. It contains one folder,
+`witness_0.7.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
 so that you have `C:\SyslogV2\SyslogServer.exe` (not one folder deeper).
 
 Upgrading from 0.3.0: copy the new files over the old ones, but keep your
@@ -167,6 +200,7 @@ PowerShell **as administrator**, in `C:\SyslogV2`:
     & $psql -U postgres -d syslog -f schema\001_schema.sql
     & $psql -U postgres -d syslog -f schema\002_reports.sql
     & $psql -U postgres -d syslog -f schema\004_review.sql
+    & $psql -U postgres -d syslog -f schema\005_alerts.sql
     & $psql -U postgres -c "\password syslog_writer"
     & $psql -U postgres -c "\password syslog_reader"
 
@@ -216,6 +250,7 @@ The load test leaves rows tagged LOADTEST. Start clean:
     & $psql -U postgres -d syslog -f schema\001_schema.sql
     & $psql -U postgres -d syslog -f schema\002_reports.sql
     & $psql -U postgres -d syslog -f schema\004_review.sql
+    & $psql -U postgres -d syslog -f schema\005_alerts.sql
 
 and set the two passwords again (end of step 3).
 
@@ -282,6 +317,7 @@ senders. Detailed steps will come with the cutover release.
 | Comparison and replay reports | `D:\SyslogV2\compare` |
 | Daily reports and weekly audit packets (kept 730 days) | `D:\SyslogV2\reports` |
 | Per-host daily log files and their SHA-256 manifests | `D:\SyslogV2\hostlogs` |
+| Alerts for Witness Notifier (updated every 10 s) | `D:\SyslogV2\alerts.json` |
 | Health (current problems, updated every minute) | `D:\SyslogV2\health.json` |
 | Backups: base backups, WAL archive, restore test | `Backup:Directory` (default `D:\WitnessBackup`): `base`, `wal`, `restore-test` |
 | Watchlist rules (edit to tune) and the readable list | `C:\SyslogV2\watchlist.json`, `WATCHLIST.md` |
@@ -307,6 +343,10 @@ senders. Detailed steps will come with the cutover release.
 | `test-email` | Sends one test message and shows each step |
 | `watchlist` | Checks `watchlist.json` and writes `WATCHLIST.md` |
 | `upgrade` | (as administrator, from the unzipped new release) the whole upgrade |
+| `alerts [N]` / `alerts open` | Recent alerts / the unacknowledged ones |
+| `alerts ack <id or all> --by "Name" [--note "text"]` | Acknowledges alerts (audit log) |
+| `alerts test` | A test alert: stored, e-mailed, shown by the Notifier |
+| `notifier install` / `notifier uninstall` | (as administrator) Witness Notifier at sign-in for every user |
 | `review` | Weekly packets and who signed each off |
 | `review sign --by "Name" [--note "text"]` | Records the review of the oldest unsigned packet (AU-6) |
 | `hostlogs` | Per-host log files: status |

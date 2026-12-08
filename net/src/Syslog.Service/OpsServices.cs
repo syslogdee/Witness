@@ -194,6 +194,152 @@ public sealed partial class HealthService(Settings settings, ILogger<HealthServi
     }
 }
 
+/// <summary>
+/// Runs the live alert engine every few seconds; e-mails each new alert at or above
+/// Alerts:EmailMinimum (beyond MaxEmailsPerHour, gathered into a digest), logs it to the event
+/// log, and keeps alerts.json up to date for Witness Notifier. A changed watchlist.json is
+/// picked up within a poll.
+/// </summary>
+public sealed partial class AlertService(Settings settings, ILogger<AlertService> log) : BackgroundService
+{
+    private readonly Queue<DateTime> _sent = new();
+    private readonly List<AlertInfo> _digest = [];
+    private DateTime _digestSince;
+
+    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    {
+        if (!settings.Alerts.Enabled)
+        {
+            return;
+        }
+        try
+        {
+            await Task.Delay(TimeSpan.FromSeconds(20), stoppingToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        var jobs = ReportScheduler.Jobs(settings, log);
+        AlertEngine? engine = null;
+        string loadedSha = "";
+        using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Math.Max(3, settings.Alerts.PollSeconds)));
+        do
+        {
+            try
+            {
+                var w = Watchlist.Load(jobs.WatchlistPath);
+                if (engine is null || w.Sha256 != loadedSha)
+                {
+                    engine = new AlertEngine(settings.Database.ConnectionString, settings.Alerts, w, new HostNames(settings.Hosts), settings.AlertsStateFile);
+                    loadedSha = w.Sha256;
+                }
+                await engine.TickAsync(stoppingToken).ConfigureAwait(false);
+                foreach (var a in engine.Raised)
+                {
+                    Log.Raised(log, a.Severity, a.Headline, a.Detail);
+                    if (AlertSettings.Rank(a.Severity) >= AlertSettings.Rank(settings.Alerts.EmailMinimum))
+                    {
+                        await MailAsync(a, stoppingToken).ConfigureAwait(false);
+                    }
+                }
+                await FlushDigestAsync(false, stoppingToken).ConfigureAwait(false);
+                if (engine.Raised.Count > 0 || !File.Exists(settings.AlertsFile) || File.GetLastWriteTimeUtc(settings.AlertsFile) < DateTime.UtcNow.AddMinutes(-1))
+                {
+                    AlertEngine.WriteNotifierFile(settings.AlertsFile,
+                        await AlertEngine.RecentAsync(settings.Database.ConnectionString, 200, false, stoppingToken).ConfigureAwait(false),
+                        settings.Alerts.NotifyMinimum);
+                }
+            }
+            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
+            {
+                break;
+            }
+#pragma warning disable CA1031 // keeps going; the health monitor alerts if this stays broken
+            catch (Exception e)
+#pragma warning restore CA1031
+            {
+                Log.Failed(log, Backups.Plain(e));
+            }
+        }
+        while (await BackupScheduler.Wait(timer, stoppingToken).ConfigureAwait(false));
+    }
+
+    private async Task MailAsync(AlertInfo a, CancellationToken ct)
+    {
+        var mailer = new Mailer(settings.Email);
+        if (!mailer.Ready)
+        {
+            return;
+        }
+        while (_sent.Count > 0 && _sent.Peek() < DateTime.UtcNow.AddHours(-1))
+        {
+            _sent.Dequeue();
+        }
+        if (_sent.Count >= Math.Max(1, settings.Alerts.MaxEmailsPerHour))
+        {
+            if (_digest.Count == 0)
+            {
+                _digestSince = DateTime.UtcNow;
+            }
+            _digest.Add(a);
+            return;
+        }
+        var (subject, html, text) = AlertEngine.Email(a, Environment.MachineName);
+        await SendAsync(a.Id, subject, html, text, ct).ConfigureAwait(false);
+    }
+
+    private async Task FlushDigestAsync(bool force, CancellationToken ct)
+    {
+        if (_digest.Count == 0 || (!force && DateTime.UtcNow - _digestSince < TimeSpan.FromMinutes(Math.Max(1, settings.Alerts.DigestMinutes))))
+        {
+            return;
+        }
+        var (subject, html, text) = AlertEngine.Digest(_digest, settings.Alerts.MaxEmailsPerHour);
+        _digest.Clear();
+        await SendAsync(0, subject, html, text, ct).ConfigureAwait(false);
+    }
+
+    private async Task SendAsync(long alertId, string subject, string html, string text, CancellationToken ct)
+    {
+        string? error = null;
+        try
+        {
+            await new Mailer(settings.Email).SendAsync(subject, html, text, null, null, ct).ConfigureAwait(false);
+            _sent.Enqueue(DateTime.UtcNow);
+        }
+#pragma warning disable CA1031 // the alert is stored and in the event log; the failure is recorded on it
+        catch (Exception e) when (e is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            error = e.Message;
+            Log.MailFailed(log, e.Message);
+        }
+        if (alertId > 0)
+        {
+            await using var c = new NpgsqlConnection(settings.Database.ConnectionString);
+            await c.OpenAsync(ct).ConfigureAwait(false);
+            await using var cmd = new NpgsqlCommand("UPDATE syslog.alerts SET emailed_at = CASE WHEN @e IS NULL THEN now() END, email_error = @e WHERE id = @i", c);
+            cmd.Parameters.AddWithValue("e", (object?)error ?? DBNull.Value);
+            cmd.Parameters[0].NpgsqlDbType = NpgsqlTypes.NpgsqlDbType.Text;
+            cmd.Parameters.AddWithValue("i", alertId);
+            await cmd.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
+        }
+    }
+
+    private static partial class Log
+    {
+        [LoggerMessage(6401, LogLevel.Warning, "ALERT ({Severity}) {Headline}: {Detail}")]
+        public static partial void Raised(ILogger log, string severity, string headline, string detail);
+
+        [LoggerMessage(6402, LogLevel.Error, "Alert engine: {Error}")]
+        public static partial void Failed(ILogger log, string error);
+
+        [LoggerMessage(6403, LogLevel.Error, "Could not e-mail an alert: {Error}")]
+        public static partial void MailFailed(ILogger log, string error);
+    }
+}
+
 /// <summary>Writes the per-host daily log files every few minutes and seals finished days.</summary>
 public sealed partial class HostLogService(Settings settings, ILogger<HostLogService> log) : BackgroundService
 {
@@ -299,6 +445,21 @@ public sealed class HealthMonitor
             if (last != DateTime.MinValue && now - last > limit)
             {
                 problems.Add(new Problem("hostlogs_stalled", $"The per-host log files have not been updated for {Problem.Ago(now - last)} (folder {_s.HostLogs.Directory}): see the service log."));
+            }
+        }
+        if (_s.Alerts.Enabled && File.Exists(_s.AlertsStateFile))
+        {
+            try
+            {
+                var lastOk = JsonSerializer.Deserialize<AlertEngine.State>(await File.ReadAllTextAsync(_s.AlertsStateFile, ct).ConfigureAwait(false))?.LastOk ?? DateTime.MinValue;
+                if (lastOk != DateTime.MinValue && now - lastOk > TimeSpan.FromSeconds(Math.Max(120, 6 * _s.Alerts.PollSeconds)))
+                {
+                    problems.Add(new Problem("alerts_stalled", $"Real-time alerting has not run for {Problem.Ago(now - lastOk)}: see the service log."));
+                }
+            }
+            catch (Exception e) when (e is IOException or JsonException)
+            {
+                // being rewritten; checked again next minute
             }
         }
         if (reachable && _s.Health.ReviewDueDays > 0)

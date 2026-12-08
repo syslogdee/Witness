@@ -128,3 +128,49 @@ public class ReleaseSixTests
         Assert.Contains(w.Validate(), p => p.Contains("no rule called no-such-rule", StringComparison.Ordinal));
     }
 }
+
+/// <summary>Real-time alerts: wording, the notifier file.</summary>
+public class AlertTests
+{
+    private static AlertInfo A(long id, string sev, string? account = "jdoe", bool acked = false) =>
+        new(id, new DateTimeOffset(2026, 12, 8, 22, 0, 0, TimeSpan.Zero), "win-lockout", "Account locked out", sev, "WIN-DC01", account, "10.1.3.77",
+            new DateTimeOffset(2026, 12, 8, 21, 59, 0, TimeSpan.Zero), new DateTimeOffset(2026, 12, 8, 21, 59, 30, TimeSpan.Zero), 1, "once", "raw text", "AC-7",
+            acked ? DateTimeOffset.UtcNow : null, acked ? "M" : null);
+
+    [Fact]
+    public void Headline_names_account_system_and_source()
+    {
+        Assert.Equal("Account locked out: jdoe on WIN-DC01 from 10.1.3.77", A(1, "high").Headline);
+        Assert.Equal("Account locked out: WIN-DC01 from 10.1.3.77", A(1, "high", account: null).Headline);
+    }
+
+    [Fact]
+    public void Email_has_subject_fields_and_one_time_when_within_a_minute()
+    {
+        var (subject, html, text) = AlertEngine.Email(A(7, "high"), "SRV");
+        Assert.Equal("[ALERT high] Witness: Account locked out: jdoe on WIN-DC01 from 10.1.3.77", subject);
+        Assert.Contains("NIST SP 800-53: AC-7", text, StringComparison.Ordinal);
+        Assert.DoesNotContain(" to ", text.Split('\n').First(l => l.StartsWith("When", StringComparison.Ordinal)), StringComparison.Ordinal);
+        Assert.Contains("alerts ack 7", html, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Notifier_file_keeps_only_the_chosen_severities()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(dir.FullName, "alerts.json");
+            AlertEngine.WriteNotifierFile(path, [A(3, "high"), A(2, "medium", acked: true), A(1, "low")], "medium");
+            var j = JsonNode.Parse(File.ReadAllText(path))!;
+            var ids = j["alerts"]!.AsArray().Select(a => a!["id"]!.GetValue<long>()).ToList();
+            Assert.Equal([3L, 2L], ids);
+            Assert.True(j["alerts"]![1]!["acknowledged"]!.GetValue<bool>());
+            Assert.NotNull(j["written"]);
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+}

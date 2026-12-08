@@ -347,6 +347,132 @@ public static class OpsCommands
         }
     }
 
+    /// <summary>notifier install | uninstall: Witness Notifier starts at sign-in for every user of this server.</summary>
+    public static int Notifier(string[] args)
+    {
+        ArgumentNullException.ThrowIfNull(args);
+        if (!OperatingSystem.IsWindows())
+        {
+            Console.WriteLine("Witness Notifier is for the Windows server.");
+            return 2;
+        }
+        return NotifierWindows(args.FirstOrDefault()?.ToLowerInvariant());
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static int NotifierWindows(string? what)
+    {
+        var exe = Path.Combine(AppContext.BaseDirectory, "WitnessNotifier.exe");
+        using (var id = WindowsIdentity.GetCurrent())
+        {
+            if (!new WindowsPrincipal(id).IsInRole(WindowsBuiltInRole.Administrator))
+            {
+                Console.WriteLine("Run this in PowerShell opened as administrator.");
+                return 1;
+            }
+        }
+        using var run = Microsoft.Win32.Registry.LocalMachine.CreateSubKey(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Run");
+        switch (what)
+        {
+            case "install":
+                if (!File.Exists(exe))
+                {
+                    Console.WriteLine($"{exe} is missing: copy it from the release.");
+                    return 1;
+                }
+                run.SetValue("WitnessNotifier", $"\"{exe}\"");
+                Console.WriteLine("Witness Notifier will start at sign-in for every user of this server.");
+                Process.Start(new ProcessStartInfo(exe) { UseShellExecute = true })?.Dispose();
+                Console.WriteLine("Started for you now: look for the round W in the notification area (it may be under the ^ arrow).");
+                Console.WriteLine("Others signed in now get it at their next sign-in. Try it: SyslogServer.exe alerts test");
+                return 0;
+            case "uninstall":
+                run.DeleteValue("WitnessNotifier", throwOnMissingValue: false);
+                foreach (var p in Process.GetProcessesByName("WitnessNotifier"))
+                {
+                    using (p)
+                    {
+                        p.Kill();
+                    }
+                }
+                Console.WriteLine("Witness Notifier removed from sign-in and closed.");
+                return 0;
+            default:
+                Console.WriteLine("Usage: SyslogServer.exe notifier install | uninstall");
+                return 2;
+        }
+    }
+
+    /// <summary>alerts [N] | open | test | ack id|all --by "Name" [--note "text"]</summary>
+    public static async Task<int> AlertsAsync(Settings s, string[] args)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        ArgumentNullException.ThrowIfNull(args);
+        string? Opt(string name)
+        {
+            var i = Array.FindIndex(args, a => a.Equals(name, StringComparison.OrdinalIgnoreCase));
+            return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
+        }
+        var cmd = args.FirstOrDefault()?.ToLowerInvariant() ?? "20";
+        if (cmd == "ack")
+        {
+            var by = Opt("--by");
+            if (args.Length < 2 || string.IsNullOrWhiteSpace(by))
+            {
+                Console.WriteLine("Usage: SyslogServer.exe alerts ack <id|all> --by \"Name\" [--note \"text\"]");
+                return 2;
+            }
+            var id = args[1].Equals("all", StringComparison.OrdinalIgnoreCase) ? 0 : long.Parse(args[1], Inv);
+            var n = await AlertEngine.AcknowledgeAsync(s.Database.ConnectionString, id, by, Opt("--note") ?? "", CancellationToken.None).ConfigureAwait(false);
+            Console.WriteLine(n == 0 ? "Nothing to acknowledge (already done, or no such alert)." : $"{n} alert(s) acknowledged by {by}. Recorded in the audit log.");
+            AlertEngine.WriteNotifierFile(s.AlertsFile, await AlertEngine.RecentAsync(s.Database.ConnectionString, 200, false, CancellationToken.None).ConfigureAwait(false), s.Alerts.NotifyMinimum);
+            return 0;
+        }
+        if (cmd == "test")
+        {
+            await using (var c = new NpgsqlConnection(s.Database.ConnectionString))
+            {
+                await c.OpenAsync().ConfigureAwait(false);
+                await using var ins = new NpgsqlCommand(
+                    "INSERT INTO syslog.alerts (rule_id, title, severity, host, account, source, first_at, last_at, detail, nist) " +
+                    "VALUES ('test', 'Test alert', 'high', @h, 'test', '127.0.0.1', now(), now(), 'A test from SyslogServer.exe alerts test: no action needed', 'SI-4') RETURNING id", c);
+                ins.Parameters.AddWithValue("h", Environment.MachineName);
+                var id = (long)(await ins.ExecuteScalarAsync().ConfigureAwait(false))!;
+                Console.WriteLine($"  test alert #{id} stored");
+            }
+            var recent = await AlertEngine.RecentAsync(s.Database.ConnectionString, 200, false, CancellationToken.None).ConfigureAwait(false);
+            AlertEngine.WriteNotifierFile(s.AlertsFile, recent, s.Alerts.NotifyMinimum);
+            Console.WriteLine($"  {s.AlertsFile} updated: Witness Notifier shows it within a few seconds");
+            var mailer = new Syslog.Reports.Mailer(s.Email);
+            if (mailer.Ready)
+            {
+                var (subject, html, text) = AlertEngine.Email(recent[0], Environment.MachineName);
+                await mailer.SendAsync(subject, html, text, null, null, CancellationToken.None).ConfigureAwait(false);
+                Console.WriteLine($"  e-mailed to {string.Join(", ", s.Email.To)}");
+            }
+            else
+            {
+                Console.WriteLine("  not e-mailed: e-mail is not set up");
+            }
+            Console.WriteLine($"Acknowledge it: SyslogServer.exe alerts ack {recent[0].Id} --by \"Name\"");
+            return 0;
+        }
+        var open = cmd == "open";
+        var limit = int.TryParse(cmd, NumberStyles.None, Inv, out var lim) ? lim : 20;
+        var list = await AlertEngine.RecentAsync(s.Database.ConnectionString, open ? 500 : limit, open, CancellationToken.None).ConfigureAwait(false);
+        if (list.Count == 0)
+        {
+            Console.WriteLine(open ? "No open alerts." : "No alerts yet.");
+            return 0;
+        }
+        foreach (var a in list)
+        {
+            Console.WriteLine($"  #{a.Id,-6} {a.RaisedAt.ToLocalTime():MM-dd HH:mm}  {a.Severity,-6} {a.Headline}  ({a.Detail}){(a.AcknowledgedBy is null ? "" : $"  [ack {a.AcknowledgedBy}]")}");
+        }
+        Console.WriteLine(open ? $"{list.Count} open. Acknowledge: SyslogServer.exe alerts ack <id|all> --by \"Name\"" : "Open ones only: SyslogServer.exe alerts open");
+        return 0;
+    }
+
     /// <summary>hostlogs [status] | write | seal YYYY-MM-DD [YYYY-MM-DD]</summary>
     public static async Task<int> HostLogsAsync(Settings s, string[] args)
     {

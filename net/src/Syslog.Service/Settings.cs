@@ -34,6 +34,14 @@ public sealed class Settings
     public Syslog.Ops.HealthSettings Health { get; set; } = new();
     public Syslog.Reports.HostSettings Hosts { get; set; } = new();
     public Syslog.Ops.HostLogSettings HostLogs { get; set; } = new();
+    public Syslog.Ops.AlertSettings Alerts { get; set; } = new();
+
+    private string StatusDir => Path.GetDirectoryName(Path.GetFullPath(string.IsNullOrWhiteSpace(Status.File) ? "status.json" : Status.File))!;
+
+    /// <summary>The file Witness Notifier reads: Alerts:File, else alerts.json beside status.json.</summary>
+    public string AlertsFile => !string.IsNullOrWhiteSpace(Alerts.File) ? Alerts.File : Path.Combine(StatusDir, "alerts.json");
+
+    public string AlertsStateFile => Path.Combine(StatusDir, "alerts_state.json");
 
     /// <summary>Where the health monitor writes its state: Health:File, else health.json beside status.json.</summary>
     public string HealthFile => !string.IsNullOrWhiteSpace(Health.File) ? Health.File
@@ -109,6 +117,13 @@ public sealed class Settings
             if (!TimeOnly.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out _))
             {
                 p.Add($"{name} must be a time like 06:00");
+            }
+        }
+        foreach (var (name, value) in new[] { ("Alerts:EmailMinimum", Alerts.EmailMinimum), ("Alerts:NotifyMinimum", Alerts.NotifyMinimum) })
+        {
+            if (value is not ("high" or "medium" or "low" or "none"))
+            {
+                p.Add($"{name} must be high, medium, low or none");
             }
         }
         foreach (var (name, value) in new[] { ("Backup:At", Backup.At), ("Backup:RestoreTestAt", Backup.RestoreTestAt) })

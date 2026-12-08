@@ -72,26 +72,16 @@ public sealed class Analyzer(string connectionString, Watchlist watchlist, HostN
         var sw = System.Diagnostics.Stopwatch.StartNew();
         var a = new Analysis { From = from, To = to };
         var rules = watchlist.Enabled.ToList();
-        var winRules = rules.Where(r => r.IsWindows && r.Flag != "silence").ToList();
-        var textRules = rules.Where(r => !r.IsWindows && r.Text is not null && r.Flag != "silence").ToList();
         foreach (var r in rules)
         {
             a.Rules[r.Id] = new RuleResult(r);
         }
-        var byEvent = new Dictionary<int, List<WatchRule>>();
-        foreach (var r in winRules)
-        {
-            foreach (var id in r.AllEventIds)
-            {
-                (byEvent.TryGetValue(id, out var l) ? l : byEvent[id] = []).Add(r);
-            }
-        }
+        var matcher = new RuleMatcher(watchlist);
 
         await using var conn = new NpgsqlConnection(connectionString);
         await conn.OpenAsync(ct).ConfigureAwait(false);
         await using (var cmd = new NpgsqlCommand(
-            "SELECT id, received_at, host(source_ip), hostname, severity, event_id, message, convert_from(raw, 'UTF8') " +
-            "FROM syslog.messages WHERE received_at >= @f AND received_at < @t", conn))
+            $"SELECT {RuleMatcher.Columns} FROM syslog.messages WHERE received_at >= @f AND received_at < @t", conn))
         {
             cmd.Parameters.AddWithValue("f", from.UtcDateTime);
             cmd.Parameters.AddWithValue("t", to.UtcDateTime);
@@ -99,28 +89,14 @@ public sealed class Analyzer(string connectionString, Watchlist watchlist, HostN
             await using var rd = await cmd.ExecuteReaderAsync(System.Data.CommandBehavior.SequentialAccess, ct).ConfigureAwait(false);
             while (await rd.ReadAsync(ct).ConfigureAwait(false))
             {
-                var id = rd.GetInt64(0);
-                var at = new DateTimeOffset(rd.GetDateTime(1), TimeSpan.Zero);
-                var ip = rd.IsDBNull(2) ? "" : rd.GetString(2);
-                var host = _names.Name(ip, rd.IsDBNull(3) ? null : rd.GetString(3));
-                var sev = rd.IsDBNull(4) ? (short)-1 : rd.GetInt16(4);
-                int? ev = rd.IsDBNull(5) ? null : rd.GetInt32(5);
-                var message = rd.IsDBNull(6) ? "" : rd.GetString(6);
-                string raw;
-                try
-                {
-                    raw = rd.IsDBNull(7) ? message : rd.GetString(7);
-                }
-                catch (PostgresException)
-                {
-                    raw = message;           // raw bytes that are not valid UTF-8: match the parsed text
-                }
-                raw = raw.Replace('\r', ' ').Replace('\n', ' ');
-
+                var m = RuleMatcher.Read(rd, _names);
+                var at = m.At;
+                var host = m.Host;
+                var ip = m.Ip;
                 a.Messages++;
-                if (sev is >= 0 and < 8)
+                if (m.Severity is >= 0 and < 8)
                 {
-                    a.BySeverity[sev]++;
+                    a.BySeverity[m.Severity]++;
                 }
                 var hour = new DateTimeOffset(at.Year, at.Month, at.Day, at.Hour, 0, 0, TimeSpan.Zero);
                 a.PerHour[hour] = a.PerHour.GetValueOrDefault(hour) + 1;
@@ -137,45 +113,13 @@ public sealed class Analyzer(string connectionString, Watchlist watchlist, HostN
                         sc.Host = host;
                     }
                 }
-
-                if (ev is int e)
+                if (m.EventId is int e)
                 {
                     a.EventIds[(host, e)] = a.EventIds.GetValueOrDefault((host, e)) + 1;
-                    if (byEvent.TryGetValue(e, out var candidates))
-                    {
-                        var (log, provider) = Fields.WindowsOrigin(message);
-                        foreach (var r in candidates)
-                        {
-                            if (!Fields.WindowsMatches(r, e, log, provider))
-                            {
-                                continue;
-                            }
-                            if (r.Match.LogonTypes.Length > 0 && Fields.LogonType(message) is int lt && !r.Match.LogonTypes.Contains(lt))
-                            {
-                                continue;
-                            }
-                            Record(a.Rules[r.Id], id, at, host, message, true, e);
-                        }
-                    }
                 }
-                else
+                foreach (var (r, text) in matcher.Match(m))
                 {
-                    foreach (var r in textRules)
-                    {
-                        bool matched;
-                        try
-                        {
-                            matched = r.Text!.IsMatch(raw);
-                        }
-                        catch (System.Text.RegularExpressions.RegexMatchTimeoutException)
-                        {
-                            matched = false;
-                        }
-                        if (matched)
-                        {
-                            Record(a.Rules[r.Id], id, at, host, raw, false, null);
-                        }
-                    }
+                    Record(a.Rules[r.Id], m, text);
                 }
             }
         }
@@ -201,20 +145,20 @@ public sealed class Analyzer(string connectionString, Watchlist watchlist, HostN
         return a;
     }
 
-    private static void Record(RuleResult res, long id, DateTimeOffset at, string host, string text, bool windows, int? ev)
+    private static void Record(RuleResult res, MessageRow m, string text)
     {
         res.Total++;
-        res.ByHost[host] = res.ByHost.GetValueOrDefault(host) + 1;
+        res.ByHost[m.Host] = res.ByHost.GetValueOrDefault(m.Host) + 1;
         if (res.Rule.Flag == "baseline" && res.Hits.Count >= 200)
         {
             return;                                     // counted; a few examples are enough
         }
-        if (res.Hits.Count >= (res.Rule.Flag == "context" ? MaxHitsContext : MaxHitsPerRule))
+        var context = res.Rule.Flag == "context";
+        if (res.Hits.Count >= (context ? MaxHitsContext : MaxHitsPerRule))
         {
             return;
         }
-        var excerpt = text.Length > (res.Rule.Flag == "context" ? 160 : 300) ? text[..(res.Rule.Flag == "context" ? 160 : 300)] : text;
-        res.Hits.Add(new Hit(id, at, host, CleanUser(Fields.User(text, windows)), Fields.SourceIp(text, windows), ev, excerpt));
+        res.Hits.Add(RuleMatcher.ToHit(m, res.Rule, text, context ? 160 : 300));
     }
 
     /// <summary>"CN=tempsvc,OU=Users,DC=corp,DC=local" is shown as "tempsvc".</summary>
@@ -228,22 +172,7 @@ public sealed class Analyzer(string connectionString, Watchlist watchlist, HostN
         return comma > 3 ? u[3..comma] : u[3..];
     }
 
-    private bool Excluded(WatchRule r, string? user)
-    {
-        if (user is null)
-        {
-            return false;
-        }
-        if (r.Flag is "after_hours" or "threshold" or "baseline" && watchlist.IsIgnoredAccount(user))
-        {
-            return true;
-        }
-        if (r.Flag is "after_hours" or "baseline" && watchlist.Site.ServiceAccounts.Contains(user, StringComparer.OrdinalIgnoreCase))
-        {
-            return true;
-        }
-        return r.Flag == "baseline" && watchlist.Site.PrivilegedAccounts.Contains(user, StringComparer.OrdinalIgnoreCase);
-    }
+    private bool Excluded(WatchRule r, string? user) => watchlist.Excludes(r, user);
 
     private void Evaluate(RuleResult res)
     {
@@ -399,7 +328,7 @@ public sealed class Analyzer(string connectionString, Watchlist watchlist, HostN
     }
 
     /// <summary>The grouping key, or "" when a grouping field could not be found in the message.</summary>
-    private static string Key(Hit h, string[] groupBy)
+    public static string Key(Hit h, string[] groupBy)
     {
         var parts = groupBy.Select(g => g switch
         {
@@ -411,7 +340,7 @@ public sealed class Analyzer(string connectionString, Watchlist watchlist, HostN
         return parts.Any(p => p.Length == 0) ? "" : string.Join("|", parts);
     }
 
-    internal static string Span(TimeSpan s) => s.TotalMinutes < 1 ? $"{s.TotalSeconds:N0} s"
+    public static string Span(TimeSpan s) => s.TotalMinutes < 1 ? $"{s.TotalSeconds:N0} s"
         : s.TotalHours < 1 ? $"{s.TotalMinutes:N0} min" : $"{s.TotalHours:N1} h";
 
     /// <summary>Silence: a sender that normally sends most hours, quiet for 12 hours or more.</summary>
