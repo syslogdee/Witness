@@ -94,7 +94,7 @@ public sealed partial class ReportScheduler(Settings settings, ILogger<ReportSch
         }
         try
         {
-            await mailer.SendAsync($"[ALERT] Syslog Server: {subject}",
+            await mailer.SendAsync($"[ALERT] Witness: {subject}",
                 $"<p><b>{System.Net.WebUtility.HtmlEncode(subject)}</b></p><p>{System.Net.WebUtility.HtmlEncode(detail)}</p><p>It will be retried. The service log and the Application event log have details.</p>",
                 $"{subject}\n{detail}\nIt will be retried.", null, null, ct).ConfigureAwait(false);
         }

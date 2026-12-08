@@ -152,7 +152,7 @@ public sealed partial class ReportJobs(string connectionString, ReportSettings s
             var attach = files.Where(f => f.EndsWith(".csv", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".sha256", StringComparison.OrdinalIgnoreCase))
                               .ToDictionary(f => Path.GetFileName(f), File.ReadAllBytes, StringComparer.Ordinal);
             attach[Path.GetFileName(files[0])] = File.ReadAllBytes(files[0]);
-            var subject = (o.High > 0 ? "[ATTENTION] " : "") + o.Title;
+            var subject = (o.High > 0 ? "[ATTENTION] " : "") + "Witness: " + o.Title;
             await mailer.SendAsync(subject, o.Html, o.Summary + "\n\nThe full report is attached and saved at " + files[0], attach, null, ct).ConfigureAwait(false);
             return (true, null);
         }
@@ -176,9 +176,9 @@ public sealed partial class ReportJobs(string connectionString, ReportSettings s
         }
         try
         {
-            await mailer.SendAsync($"Syslog Server {version}: test message",
-                $"<p>Test message from Syslog Server {version} on {Environment.MachineName} at {DateTime.Now:yyyy-MM-dd HH:mm:ss}.</p>",
-                $"Test message from Syslog Server {version} on {Environment.MachineName}.", null, trace, ct).ConfigureAwait(false);
+            await mailer.SendAsync($"Witness {version}: test message",
+                $"<p>Test message from Witness {version} on {Environment.MachineName} at {DateTime.Now:yyyy-MM-dd HH:mm:ss}.</p>",
+                $"Test message from Witness {version} on {Environment.MachineName}.", null, trace, ct).ConfigureAwait(false);
             trace("OK: the test message was accepted. Check that it arrived.");
             return true;
         }

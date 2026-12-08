@@ -290,21 +290,33 @@ CREATE OR REPLACE FUNCTION verify_integrity(p_from timestamptz DEFAULT '-infinit
                                             p_to   timestamptz DEFAULT 'infinity')
 RETURNS TABLE (chain_seq bigint, batch_id bigint, problem text)
 LANGUAGE plpgsql STABLE AS $$
+-- Checks every batch whose time range touches [p_from, p_to]. Each batch is linked to its real
+-- predecessor in the chain (chain_seq - 1), not to the previous batch in this time range:
+-- batches can arrive out of time order (spool replay, late TCP delivery), so the batches that
+-- touch one day need not be consecutive in the chain.
 DECLARE
     b          record;
     prev       bytea;
-    first_row  boolean := true;
+    first_seq  bigint;
     content    bytea;
     cnt        integer;
 BEGIN
+    SELECT min(ib.chain_seq) INTO first_seq FROM syslog.ingest_batches ib;
     FOR b IN SELECT * FROM syslog.ingest_batches ib
               WHERE ib.last_received >= p_from AND ib.first_received <= p_to
               ORDER BY ib.chain_seq
     LOOP
-        IF NOT first_row AND b.prev_chain IS DISTINCT FROM prev THEN
-            chain_seq := b.chain_seq; batch_id := b.batch_id;
-            problem := 'chain link broken (batch missing or altered before this one)';
-            RETURN NEXT;
+        IF b.chain_seq > first_seq THEN
+            SELECT ib.chain_sha256 INTO prev FROM syslog.ingest_batches ib WHERE ib.chain_seq = b.chain_seq - 1;
+            IF NOT FOUND THEN
+                chain_seq := b.chain_seq; batch_id := b.batch_id;
+                problem := 'previous batch record missing (chain gap before this one)';
+                RETURN NEXT;
+            ELSIF b.prev_chain IS DISTINCT FROM prev THEN
+                chain_seq := b.chain_seq; batch_id := b.batch_id;
+                problem := 'chain link broken (previous batch altered, or this one re-linked)';
+                RETURN NEXT;
+            END IF;
         END IF;
         IF b.chain_sha256 <> syslog.batch_link(b.prev_chain, b.content_sha256, b.row_count,
                                                b.first_received, b.last_received) THEN
@@ -325,10 +337,9 @@ BEGIN
                             ELSE 'message content altered (hash mismatch)' END;
             RETURN NEXT;
         END IF;
-        prev := b.chain_sha256;
-        first_row := false;
     END LOOP;
-END $$;
+END
+$$;
 
 -- ── Privileges ──
 REVOKE ALL ON ALL TABLES IN SCHEMA syslog FROM PUBLIC;

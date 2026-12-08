@@ -140,6 +140,27 @@ public static class StorageChecks
             Check("outage: spool replayed, 1,000 stored, marked replayed", drained && n == 1000 && replayed >= 1000,
                   $"{n} stored, replayed rows {replayed}");
 
+            // 4b. Batches out of time order (a late replay of last week's messages after newer ones):
+            //     checking one day must link each batch to its real predecessor, not report a break.
+            async Task StoreAt(DateTimeOffset at, string tag)
+            {
+                var st = NewStore(o.WriterConnection, 50, 0.2);
+                st.Start();
+                for (var i = 0; i < 50; i++)
+                {
+                    st.Submit(Rec(i, tag, at.AddSeconds(i)));
+                }
+                await WaitFor(async () => await Count(admin, tag).ConfigureAwait(false) == 50, 30).ConfigureAwait(false);
+                await st.StopAsync(TimeSpan.FromSeconds(30)).ConfigureAwait(false);
+            }
+            var oldDay = new DateTimeOffset(DateTime.UtcNow.Date.AddDays(-9), TimeSpan.Zero).AddHours(12);
+            await StoreAt(oldDay, Tag("order-a")).ConfigureAwait(false);
+            await StoreAt(oldDay.AddDays(5), Tag("order-b")).ConfigureAwait(false);
+            await StoreAt(oldDay.AddHours(1), Tag("order-c")).ConfigureAwait(false);
+            var day = string.Create(CultureInfo.InvariantCulture, $"SELECT count(*) FROM syslog.verify_integrity('{oldDay.Date:yyyy-MM-dd}T00:00:00Z', '{oldDay.Date.AddDays(1):yyyy-MM-dd}T00:00:00Z')");
+            var dayProblems = await Scalar(admin, day).ConfigureAwait(false);
+            Check("integrity: one day checks clean when its batches are not consecutive in the chain", dayProblems == 0, $"{dayProblems} problems");
+
             // 5. Server stopped mid-stream (optional)
             if (o.StopDatabase is not null && o.StartDatabase is not null)
             {
@@ -269,9 +290,9 @@ public static class StorageChecks
         return results;
     }
 
-    private static SyslogRecord Rec(int i, string tag)
+    private static SyslogRecord Rec(int i, string tag, DateTimeOffset? at = null)
     {
-        var now = DateTimeOffset.UtcNow;
+        var now = at ?? DateTimeOffset.UtcNow;
         return new SyslogRecord
         {
             ReceivedAt = now,

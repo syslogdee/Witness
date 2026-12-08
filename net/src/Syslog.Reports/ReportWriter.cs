@@ -36,7 +36,7 @@ public static class ReportWriter
         int high = findings.Count(f => f.Rule.Severity == "high"), med = findings.Count(f => f.Rule.Severity == "medium");
         var b = new StringBuilder();
         Head(b, $"Daily security report, {day.ToString("dddd MMMM d, yyyy", Inv)}",
-             $"{N(a.Messages)} messages from {a.Senders.Count} senders. Generated {DateTime.Now.ToString("yyyy-MM-dd HH:mm", Inv)} by Syslog Server {E(version)}.");
+             $"{N(a.Messages)} messages from {a.Senders.Count} senders. Generated {DateTime.Now.ToString("yyyy-MM-dd HH:mm", Inv)} by Witness {E(version)}.");
 
         b.Append("<h2>Summary</h2>");
         IntegrityBox(b, a.Batches, a.BatchRows, a.IntegrityProblems.Count, a.IntegrityProblems);
@@ -89,7 +89,7 @@ public static class ReportWriter
         var b = new StringBuilder();
         Head(b, $"Weekly audit packet, {iso}",
              $"{weekStart.ToString("ddd MMM d", Inv)} to {weekEnd.ToString("ddd MMM d, yyyy", Inv)} (local time). {N(a.Messages)} messages from {a.Senders.Count} senders. " +
-             $"Generated {DateTime.Now.ToString("yyyy-MM-dd HH:mm", Inv)} by Syslog Server {E(version)}.");
+             $"Generated {DateTime.Now.ToString("yyyy-MM-dd HH:mm", Inv)} by Witness {E(version)}.");
 
         b.Append("<h2>Summary</h2>");
         IntegrityBox(b, integrity.Sum(i => i.Batches), integrity.Sum(i => i.Rows), problems,

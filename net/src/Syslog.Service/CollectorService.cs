@@ -175,7 +175,7 @@ public sealed partial class CollectorService : BackgroundService
         [LoggerMessage(3002, LogLevel.Critical, "No listener could start; stopping")]
         public static partial void NoListener(ILogger log);
 
-        [LoggerMessage(3003, LogLevel.Information, "Syslog Server {Version} running; {Sockets} sockets open")]
+        [LoggerMessage(3003, LogLevel.Information, "Witness {Version} running; {Sockets} sockets open")]
         public static partial void Running(ILogger log, string version, int sockets);
 
         [LoggerMessage(3004, LogLevel.Information, "Received {Received}, written {Written}, queue {Queue}, spool files {Spool}, database {Db}")]

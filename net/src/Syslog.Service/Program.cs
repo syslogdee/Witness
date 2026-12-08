@@ -70,7 +70,7 @@ async Task<int?> RunCommandAsync()
     {
         case "version":
         case "--version":
-            Console.WriteLine($"Syslog Server {CollectorService.Version} (.NET {Environment.Version})");
+            Console.WriteLine($"Witness {CollectorService.Version} (.NET {Environment.Version})");
             return 0;
 
         case "selftest":

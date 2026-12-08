@@ -14,7 +14,7 @@ namespace Syslog.Service;
 public static class Commands
 {
     public const string ServiceName = "SyslogServerV2";
-    private const string DisplayName = "Syslog Server v2";
+    private const string DisplayName = "Witness Syslog Server";
     private const string Account = @"NT SERVICE\" + ServiceName;
     private const string CompareTask = "Syslog v2 daily comparison";
     private const string LocalServiceAccount = @"NT AUTHORITY\LocalService";

@@ -1,4 +1,6 @@
-# Syslog Server v2 (C# / .NET 10)
+# Witness (C# / .NET 10)
+
+*Every event, on the record.*
 
 The production code base of the new syslog server, replacing the Python
 version in `v2/` (which stays as the reference implementation and test oracle).
@@ -11,12 +13,13 @@ See the plan's "Design decisions" section, D1, for why C#.
 | `src/Syslog.Core` | Message record, parser (RFC 5424, RFC 3164, Cisco, Windows forwarders), RFC 6587 framing, masking |
 | `src/Syslog.Storage` | PostgreSQL store: batched binary COPY, disk spool (same format as the Python version), split-and-quarantine of bad rows, integrity chain, partition upkeep |
 | `src/Syslog.Collector` | UDP, TCP and TLS listeners; per-listener counters; a listener loop can never be stopped by what a sender sends |
-| `src/Syslog.Service` | `SyslogServer.exe`: the Windows service, plus the commands check, selftest, verify-db, send-test, loadtest, install, uninstall |
+| `src/Syslog.Service` | `SyslogServer.exe`: the Windows service, plus the report scheduler, and the commands check, selftest, verify-db, send-test, loadtest, compare, replay, report, test-email, watchlist, install, uninstall |
+| `src/Syslog.Reports` | Daily report and weekly audit packet: watchlist (`catalog/watchlist.json`, 85 rules mapped to NIST SP 800-53 Rev 5), one-pass analyzer, HTML and CSV writers, e-mail (MailKit), scheduled jobs with catch-up and an audit trail |
 | `src/Syslog.Verify` | The checks, shared by the test suite and the shipped .exe, and the golden corpus |
 | `tests/Syslog.Tests` | xUnit: one test per core check, plus the storage checks against a test database |
 | `tests/Syslog.SelfTest` | Developer harness: `--parity` for comparing with the Python reference |
 
-The database schema is shared with the Python version, unchanged (`schema/*.sql` in the release).
+The database schema is shared with the Python version (`v2/schema/*.sql`, shipped in the release as `schema/`). 002 adds the report tables and the corrected `verify_integrity()`.
 
 ## Testing
 
@@ -27,6 +30,11 @@ Lab results for 0.3.0 (2 cores, 7 GB, PostgreSQL 16): 29 of 29 tests, run twice 
 with the database verifying clean afterwards; storage checks including a PostgreSQL
 restart mid-stream with no loss; through the running service, all 33,360 messages at
 556/s, all 50,000 in a 5,000/s burst, and 100,000 over TCP at about 15,000/s.
+
+Added in 0.4.0: a storage check that one day's integrity verifies clean when its batches
+are not consecutive in the chain (it fails on the 0.3.x function, passes on the fix), and
+the reports run end to end on a mock week (6,441 messages, 56 senders): every planted
+incident found, the packet e-mailed with its CSVs and hash file through a local SMTP server.
 
 ## Releasing
 

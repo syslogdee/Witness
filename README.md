@@ -2,7 +2,7 @@
 
 *Every event, on the record.*
 
-An in-house syslog server for Windows Server.
+An in-house syslog server for Windows Server: PostgreSQL storage with a tamper-evident hash chain, and daily and weekly audit reports mapped to NIST SP 800-53 Rev 5.
 
 
 | Folder | What it is |
