@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>Syslog.SelfTest</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Syslog.Core/Syslog.Core.csproj" />
+    <ProjectReference Include="../../src/Syslog.Verify/Syslog.Verify.csproj" />
+    <ProjectReference Include="../../src/Syslog.Reports/Syslog.Reports.csproj" />
+  </ItemGroup>
+</Project>

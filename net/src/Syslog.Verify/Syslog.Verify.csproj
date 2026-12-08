@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>Syslog.Verify</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Syslog.Storage/Syslog.Storage.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The golden corpus ships with every build, so the checks can run on the server too. -->
+    <None Include="golden/**" CopyToOutputDirectory="PreserveNewest" LinkBase="golden" />
+  </ItemGroup>
+</Project>

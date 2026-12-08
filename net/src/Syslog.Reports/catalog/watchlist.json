@@ -1,0 +1,1981 @@
+{
+  "catalog_version": 1,
+  "about": "Watchlist for the weekly audit packet and alerts. Each rule names the NIST SP 800-53 Rev 5 controls it serves and where the event comes from. Edit freely: set enabled=false to switch a rule off, change thresholds, or add rules. Every change to this file is recorded in the audit log.",
+  "flags_explained": {
+    "always": "every occurrence is listed",
+    "threshold": "listed when the count within the window, per the group_by fields, reaches count",
+    "after_hours": "listed when it happens outside business hours",
+    "baseline": "listed when unusual for that host compared with the last baseline_weeks weeks (new user, new command, or a count well above normal)",
+    "silence": "listed when an expected sender stops sending"
+  },
+  "site": {
+    "business_hours": {
+      "start": "06:00",
+      "end": "18:00",
+      "days": [
+        "Mon",
+        "Tue",
+        "Wed",
+        "Thu",
+        "Fri"
+      ]
+    },
+    "baseline_weeks": 6,
+    "privileged_accounts": [],
+    "service_accounts": [],
+    "critical_hosts": [],
+    "ignore_accounts": [
+      "ANONYMOUS LOGON",
+      "LOCAL SERVICE",
+      "NETWORK SERVICE",
+      "SYSTEM"
+    ]
+  },
+  "rules": [
+    {
+      "id": "win-audit-log-cleared",
+      "platform": "windows",
+      "title": "Audit or event log cleared",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              1102
+            ],
+            "log": "Security"
+          },
+          {
+            "event_ids": [
+              104
+            ],
+            "log": "System",
+            "provider": "Microsoft-Windows-Eventlog"
+          }
+        ]
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AU-9",
+        "AU-6",
+        "AU-12"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "NSA Spotting the Adversary"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-audit-policy-changed",
+      "platform": "windows",
+      "title": "Audit policy or object auditing changed",
+      "match": {
+        "event_ids": [
+          4719,
+          4906,
+          4907,
+          4912,
+          4715,
+          4902
+        ],
+        "log": "Security"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AU-2",
+        "AU-12",
+        "AU-9",
+        "CM-6"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-audit-loss",
+      "platform": "windows",
+      "title": "Audit events lost, audit log full, or event logging stopped",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              4612,
+              4621,
+              1100,
+              1104
+            ],
+            "log": "Security"
+          }
+        ]
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AU-5",
+        "AU-4",
+        "AU-9"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-time-changed",
+      "platform": "windows",
+      "title": "System time changed",
+      "match": {
+        "event_ids": [
+          4616
+        ],
+        "log": "Security"
+      },
+      "severity": "medium",
+      "flag": "baseline",
+      "nist": [
+        "AU-8"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true,
+      "note": "Routine NTP corrections by the time service are expected; flagged when unusual for the host."
+    },
+    {
+      "id": "win-security-pattern",
+      "platform": "windows",
+      "title": "Monitored security pattern, replay attack, or special-group logon",
+      "match": {
+        "event_ids": [
+          4618,
+          4649,
+          4964
+        ],
+        "log": "Security"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "SI-4",
+        "AU-6"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-account-created",
+      "platform": "windows",
+      "title": "User account created",
+      "match": {
+        "event_ids": [
+          4720
+        ],
+        "log": "Security"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AC-2(4)",
+        "AU-2"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-account-deleted",
+      "platform": "windows",
+      "title": "User account deleted",
+      "match": {
+        "event_ids": [
+          4726
+        ],
+        "log": "Security"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AC-2(4)",
+        "AU-2"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-account-enabled-disabled",
+      "platform": "windows",
+      "title": "User account enabled or disabled",
+      "match": {
+        "event_ids": [
+          4722,
+          4725
+        ],
+        "log": "Security"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "AC-2(4)"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-account-changed",
+      "platform": "windows",
+      "title": "User account changed or renamed",
+      "match": {
+        "event_ids": [
+          4738,
+          4781
+        ],
+        "log": "Security"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "AC-2(4)"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-password-reset",
+      "platform": "windows",
+      "title": "Password reset by another account",
+      "match": {
+        "event_ids": [
+          4724
+        ],
+        "log": "Security"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "AC-2(4)",
+        "IA-5"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-password-change",
+      "platform": "windows",
+      "title": "User changed own password",
+      "match": {
+        "event_ids": [
+          4723
+        ],
+        "log": "Security"
+      },
+      "severity": "low",
+      "flag": "baseline",
+      "nist": [
+        "IA-5"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-lockout",
+      "platform": "windows",
+      "title": "Account locked out",
+      "match": {
+        "event_ids": [
+          4740
+        ],
+        "log": "Security"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AC-7",
+        "AC-2(4)"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "NSA Spotting the Adversary",
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-unlock",
+      "platform": "windows",
+      "title": "Account unlocked",
+      "match": {
+        "event_ids": [
+          4767
+        ],
+        "log": "Security"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "AC-7",
+        "AC-2(4)"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-sid-history",
+      "platform": "windows",
+      "title": "SID history added to an account (or attempted)",
+      "match": {
+        "event_ids": [
+          4765,
+          4766
+        ],
+        "log": "Security"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AC-2(4)",
+        "AC-6"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-password-hash-accessed",
+      "platform": "windows",
+      "title": "Password hash of an account accessed",
+      "match": {
+        "event_ids": [
+          4782
+        ],
+        "log": "Security"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "IA-5",
+        "AC-6"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-dsrm",
+      "platform": "windows",
+      "title": "Directory Services Restore Mode password set",
+      "match": {
+        "event_ids": [
+          4794
+        ],
+        "log": "Security"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AC-6",
+        "IA-5"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-priv-group-member-added",
+      "platform": "windows",
+      "title": "Member added to a security group (including Administrators)",
+      "match": {
+        "event_ids": [
+          4728,
+          4732,
+          4756
+        ],
+        "log": "Security"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AC-2(4)",
+        "AC-6(9)"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "NSA Spotting the Adversary",
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-group-member-removed",
+      "platform": "windows",
+      "title": "Member removed from a security group",
+      "match": {
+        "event_ids": [
+          4729,
+          4733,
+          4757
+        ],
+        "log": "Security"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "AC-2(4)"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-group-created-changed-deleted",
+      "platform": "windows",
+      "title": "Security group created, changed or deleted",
+      "match": {
+        "event_ids": [
+          4727,
+          4731,
+          4754,
+          4730,
+          4734,
+          4758,
+          4735,
+          4737,
+          4755,
+          4764
+        ],
+        "log": "Security"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "AC-2(4)"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-admin-acl-set",
+      "platform": "windows",
+      "title": "ACL set on members of administrators groups",
+      "match": {
+        "event_ids": [
+          4780
+        ],
+        "log": "Security"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "AC-6"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-logon-failures-burst",
+      "platform": "windows",
+      "title": "Repeated failed logons for one account",
+      "match": {
+        "event_ids": [
+          4625
+        ],
+        "log": "Security"
+      },
+      "severity": "high",
+      "flag": "threshold",
+      "nist": [
+        "AC-7",
+        "AU-6",
+        "SI-4"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "NSA Spotting the Adversary",
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true,
+      "threshold": {
+        "count": 10,
+        "window_minutes": 15,
+        "group_by": [
+          "user"
+        ]
+      }
+    },
+    {
+      "id": "win-logon-failures-source",
+      "platform": "windows",
+      "title": "Repeated failed logons from one source address",
+      "match": {
+        "event_ids": [
+          4625
+        ],
+        "log": "Security"
+      },
+      "severity": "high",
+      "flag": "threshold",
+      "nist": [
+        "AC-7",
+        "SI-4"
+      ],
+      "sources": [
+        "NSA Spotting the Adversary"
+      ],
+      "enabled": true,
+      "threshold": {
+        "count": 20,
+        "window_minutes": 15,
+        "group_by": [
+          "source_ip"
+        ]
+      }
+    },
+    {
+      "id": "win-logon-after-hours",
+      "platform": "windows",
+      "title": "Interactive or remote logon outside business hours",
+      "match": {
+        "event_ids": [
+          4624
+        ],
+        "log": "Security",
+        "logon_types": [
+          2,
+          10,
+          11
+        ]
+      },
+      "severity": "medium",
+      "flag": "after_hours",
+      "nist": [
+        "AC-2(12)",
+        "AU-6"
+      ],
+      "sources": [
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true,
+      "note": "Logon types 2, 10 and 11 only; service and network logons are excluded."
+    },
+    {
+      "id": "win-explicit-credentials",
+      "platform": "windows",
+      "title": "Logon with explicit credentials (runas, mapped credentials)",
+      "match": {
+        "event_ids": [
+          4648
+        ],
+        "log": "Security"
+      },
+      "severity": "low",
+      "flag": "baseline",
+      "nist": [
+        "AC-6(9)",
+        "AU-6"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "NSA Spotting the Adversary"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-special-privileges",
+      "platform": "windows",
+      "title": "Special privileges assigned to a logon (admin-equivalent)",
+      "match": {
+        "event_ids": [
+          4672
+        ],
+        "log": "Security"
+      },
+      "severity": "low",
+      "flag": "baseline",
+      "nist": [
+        "AC-6(9)"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true,
+      "note": "Flagged for accounts not on the privileged-accounts list."
+    },
+    {
+      "id": "win-rdp-session",
+      "platform": "windows",
+      "title": "Remote desktop session reconnected or disconnected",
+      "match": {
+        "event_ids": [
+          4778,
+          4779
+        ],
+        "log": "Security"
+      },
+      "severity": "low",
+      "flag": "baseline",
+      "nist": [
+        "AC-17"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "NSA Spotting the Adversary"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-user-rights",
+      "platform": "windows",
+      "title": "User right or system access granted or removed",
+      "match": {
+        "event_ids": [
+          4704,
+          4705,
+          4717,
+          4718
+        ],
+        "log": "Security"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AC-6",
+        "CM-6"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-service-installed",
+      "platform": "windows",
+      "title": "New service installed",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              4697
+            ],
+            "log": "Security"
+          },
+          {
+            "event_ids": [
+              7045
+            ],
+            "log": "System",
+            "provider": "Service Control Manager"
+          }
+        ]
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "CM-7",
+        "CM-3",
+        "SI-4"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "NSA Spotting the Adversary",
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-scheduled-task",
+      "platform": "windows",
+      "title": "Scheduled task created, changed, enabled, disabled or deleted",
+      "match": {
+        "event_ids": [
+          4698,
+          4699,
+          4700,
+          4701,
+          4702
+        ],
+        "log": "Security"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "CM-3",
+        "SI-4"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-code-integrity",
+      "platform": "windows",
+      "title": "Code integrity: file or driver image hash not valid",
+      "match": {
+        "event_ids": [
+          5038,
+          6281
+        ],
+        "log": "Security"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "SI-7"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "NSA Spotting the Adversary"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-msi-installed",
+      "platform": "windows",
+      "title": "Software installed or removed (Windows Installer)",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              11707,
+              11724,
+              1033,
+              1034
+            ],
+            "log": "Application",
+            "provider": "MsiInstaller"
+          }
+        ]
+      },
+      "severity": "low",
+      "flag": "always",
+      "nist": [
+        "CM-11",
+        "CM-8"
+      ],
+      "sources": [
+        "NSA Spotting the Adversary"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-applocker-blocked",
+      "platform": "windows",
+      "title": "AppLocker blocked or would have blocked a program",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              8003,
+              8004,
+              8006,
+              8007
+            ],
+            "log": "Microsoft-Windows-AppLocker/*"
+          }
+        ]
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "CM-7(5)",
+        "CM-11"
+      ],
+      "sources": [
+        "NSA Spotting the Adversary"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-defender-detection",
+      "platform": "windows",
+      "title": "Microsoft Defender detected malware or took action",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              1006,
+              1007,
+              1015,
+              1116,
+              1117
+            ],
+            "log": "Microsoft-Windows-Windows Defender/Operational"
+          }
+        ]
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "SI-3"
+      ],
+      "sources": [
+        "NSA Spotting the Adversary"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-defender-disabled",
+      "platform": "windows",
+      "title": "Microsoft Defender protection disabled or its settings changed",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              5001,
+              5004,
+              5007,
+              5010,
+              5012
+            ],
+            "log": "Microsoft-Windows-Windows Defender/Operational"
+          }
+        ]
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "SI-3",
+        "CM-6"
+      ],
+      "sources": [
+        "NSA Spotting the Adversary"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-firewall-changed",
+      "platform": "windows",
+      "title": "Windows Firewall rule or setting changed",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              4946,
+              4947,
+              4948,
+              4950
+            ],
+            "log": "Security"
+          },
+          {
+            "event_ids": [
+              2004,
+              2005,
+              2006,
+              2033
+            ],
+            "log": "Microsoft-Windows-Windows Firewall With Advanced Security/Firewall"
+          }
+        ]
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "SC-7",
+        "CM-6"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "NSA Spotting the Adversary"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-firewall-failed",
+      "platform": "windows",
+      "title": "Windows Firewall service or driver failed",
+      "match": {
+        "event_ids": [
+          5027,
+          5028,
+          5029,
+          5030,
+          5035,
+          5037
+        ],
+        "log": "Security"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "SC-7",
+        "SI-4"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-gpo-errors",
+      "platform": "windows",
+      "title": "Group Policy processing errors (security policy may not apply)",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              1125,
+              1127,
+              1129
+            ],
+            "log": "System",
+            "provider": "Microsoft-Windows-GroupPolicy"
+          },
+          {
+            "event_ids": [
+              6145
+            ],
+            "log": "Security"
+          }
+        ]
+      },
+      "severity": "medium",
+      "flag": "baseline",
+      "nist": [
+        "CM-6"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor",
+        "NSA Spotting the Adversary"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-kerberos-policy",
+      "platform": "windows",
+      "title": "Kerberos or domain policy changed",
+      "match": {
+        "event_ids": [
+          4713,
+          4739
+        ],
+        "log": "Security"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "CM-6",
+        "IA-5"
+      ],
+      "sources": [
+        "Microsoft Appendix L: Events to Monitor"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-unexpected-shutdown",
+      "platform": "windows",
+      "title": "Unexpected shutdown or crash (bugcheck)",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              6008
+            ],
+            "log": "System",
+            "provider": "EventLog"
+          },
+          {
+            "event_ids": [
+              41
+            ],
+            "log": "System",
+            "provider": "Microsoft-Windows-Kernel-Power"
+          },
+          {
+            "event_ids": [
+              1001
+            ],
+            "log": "System",
+            "provider": "Microsoft-Windows-WER-SystemErrorReporting"
+          }
+        ]
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "SI-4",
+        "AU-12"
+      ],
+      "sources": [
+        "NSA Spotting the Adversary"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-startup-shutdown",
+      "platform": "windows",
+      "title": "System started, shut down or restarted",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              4608,
+              4609
+            ],
+            "log": "Security"
+          },
+          {
+            "event_ids": [
+              1074
+            ],
+            "log": "System",
+            "provider": "User32"
+          },
+          {
+            "event_ids": [
+              6005,
+              6006
+            ],
+            "log": "System",
+            "provider": "EventLog"
+          }
+        ]
+      },
+      "severity": "low",
+      "flag": "always",
+      "nist": [
+        "AU-12"
+      ],
+      "sources": [
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-service-failures",
+      "platform": "windows",
+      "title": "Service failed or terminated unexpectedly",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              7022,
+              7023,
+              7024,
+              7026,
+              7031,
+              7032,
+              7034
+            ],
+            "log": "System",
+            "provider": "Service Control Manager"
+          }
+        ]
+      },
+      "severity": "low",
+      "flag": "baseline",
+      "nist": [
+        "SI-4"
+      ],
+      "sources": [
+        "NSA Spotting the Adversary"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-app-crashes",
+      "platform": "windows",
+      "title": "Application crash or hang",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              1000
+            ],
+            "log": "Application",
+            "provider": "Application Error"
+          },
+          {
+            "event_ids": [
+              1002
+            ],
+            "log": "Application",
+            "provider": "Application Hang"
+          }
+        ]
+      },
+      "severity": "low",
+      "flag": "baseline",
+      "nist": [
+        "SI-4"
+      ],
+      "sources": [
+        "NSA Spotting the Adversary"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-usb",
+      "platform": "windows",
+      "title": "External device connected (removable storage)",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              6416,
+              4663
+            ],
+            "log": "Security"
+          }
+        ]
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "MP-7",
+        "SC-41"
+      ],
+      "sources": [
+        "NSA Spotting the Adversary",
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true,
+      "note": "Needs 'Audit PNP Activity' and removable-storage auditing on the hosts."
+    },
+    {
+      "id": "rhel-ssh-failures",
+      "platform": "rhel",
+      "title": "Repeated failed logins for one account (ssh, console, PAM)",
+      "match": {
+        "text": "Failed password for|authentication failure;|Invalid user|FAILED LOGIN|res=failed.*(USER_AUTH|USER_LOGIN)|(USER_AUTH|USER_LOGIN).*res=failed"
+      },
+      "severity": "high",
+      "flag": "threshold",
+      "nist": [
+        "AC-7",
+        "AU-6",
+        "SI-4"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)",
+        "RHEL 8 security hardening guide"
+      ],
+      "enabled": true,
+      "threshold": {
+        "count": 10,
+        "window_minutes": 15,
+        "group_by": [
+          "user"
+        ]
+      }
+    },
+    {
+      "id": "rhel-ssh-failures-source",
+      "platform": "rhel",
+      "title": "Repeated failed logins from one source address",
+      "match": {
+        "text": "Failed password for|Invalid user"
+      },
+      "severity": "high",
+      "flag": "threshold",
+      "nist": [
+        "AC-7",
+        "SI-4"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true,
+      "threshold": {
+        "count": 20,
+        "window_minutes": 15,
+        "group_by": [
+          "source_ip"
+        ]
+      }
+    },
+    {
+      "id": "rhel-faillock",
+      "platform": "rhel",
+      "title": "Account locked by faillock",
+      "match": {
+        "text": "pam_faillock.*(Consecutive login failures|account temporarily locked)|faillock"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AC-7",
+        "AC-2(4)"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-root-login",
+      "platform": "rhel",
+      "title": "Direct root login",
+      "match": {
+        "text": "Accepted \\S+ for root|session opened for user root by \\(uid=0\\)|ROOT LOGIN"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AC-6(9)",
+        "IA-2(5)"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-login-after-hours",
+      "platform": "rhel",
+      "title": "SSH login outside business hours",
+      "match": {
+        "text": "Accepted (password|publickey|keyboard-interactive)"
+      },
+      "severity": "medium",
+      "flag": "after_hours",
+      "nist": [
+        "AC-2(12)",
+        "AC-17"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-sudo-failed",
+      "platform": "rhel",
+      "title": "sudo refused or failed",
+      "match": {
+        "text": "sudo.*(incorrect password attempt|NOT in sudoers|command not allowed|authentication failure)"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AC-6(9)",
+        "AC-7"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-sudo-used",
+      "platform": "rhel",
+      "title": "sudo command run",
+      "match": {
+        "text": "sudo(\\[\\d+\\])?:\\s+\\S+ : .*COMMAND="
+      },
+      "severity": "low",
+      "flag": "baseline",
+      "nist": [
+        "AC-6(9)",
+        "AU-2"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true,
+      "note": "Every use is kept; flagged when a user or command is new or unusual for the host."
+    },
+    {
+      "id": "rhel-su-root",
+      "platform": "rhel",
+      "title": "su to root",
+      "match": {
+        "text": "su(\\[\\d+\\])?: .*(session opened for user root|pam_unix\\(su(-l)?:session\\): session opened for user root)"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "AC-6(9)"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-privileged-exec",
+      "platform": "rhel",
+      "title": "Audited privileged program run (auditd 'privileged' key)",
+      "match": {
+        "text": "key=\\\"?privileged"
+      },
+      "severity": "low",
+      "flag": "baseline",
+      "nist": [
+        "AC-6(9)",
+        "AU-12"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-account-mgmt",
+      "platform": "rhel",
+      "title": "User or group created, changed or deleted",
+      "match": {
+        "text": "(useradd|userdel|usermod|groupadd|groupdel|groupmod|gpasswd)\\[|type=(ADD_USER|DEL_USER|ADD_GROUP|DEL_GROUP|USER_MGMT|GRP_MGMT)"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AC-2(4)",
+        "AU-2"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-password-change",
+      "platform": "rhel",
+      "title": "Password or password-aging changed",
+      "match": {
+        "text": "passwd\\[\\d+\\]: .*password changed|type=USER_CHAUTHTOK|chage\\["
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "AC-2(4)",
+        "IA-5"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-identity-files",
+      "platform": "rhel",
+      "title": "Account database files changed (/etc/passwd, shadow, group...)",
+      "match": {
+        "text": "key=\"?(identity|audit_rules_usergroup_modification)"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AC-2(4)",
+        "AU-12"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true,
+      "note": "Relies on the STIG's auditd watches (-w /etc/passwd -p wa -k identity and the same for shadow, group, gshadow, opasswd), which fire on writes only. Merely reading these files is not flagged here."
+    },
+    {
+      "id": "rhel-sudoers-changed",
+      "platform": "rhel",
+      "title": "sudo configuration changed",
+      "match": {
+        "text": "key=\"?(actions|privileged-actions|scope|sudoers)|visudo"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AC-6",
+        "CM-6"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-auditd-stopped",
+      "platform": "rhel",
+      "title": "Audit daemon stopped",
+      "match": {
+        "text": "type=DAEMON_(END|ABORT)|auditd.*(stopped|terminated)|Stopped Security Auditing Service|SERVICE_STOP.*unit=auditd"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AU-5",
+        "AU-9",
+        "AU-12"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-audit-config",
+      "platform": "rhel",
+      "title": "Audit rules or configuration changed",
+      "match": {
+        "text": "type=CONFIG_CHANGE|key=\\\"?(audit_rules_modification|audit-config|auditconfig)|auditctl"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AU-2",
+        "AU-12",
+        "AU-9"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-audit-space",
+      "platform": "rhel",
+      "title": "Audit storage low or full",
+      "match": {
+        "text": "auditd.*(disk full|low on disk space|admin_space_left|space_left|disk error)|Audit daemon log file is larger than max size"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AU-5",
+        "AU-4"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-rsyslog-stopped",
+      "platform": "rhel",
+      "title": "Logging service stopped",
+      "match": {
+        "text": "Stopped System Logging Service|rsyslogd.*exiting on signal"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AU-5",
+        "AU-9"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-selinux-disabled",
+      "platform": "rhel",
+      "title": "SELinux set to permissive or disabled",
+      "match": {
+        "text": "setenforce|type=MAC_STATUS.*enforcing=0|SELinux.*permissive"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AC-3",
+        "CM-6"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-selinux-policy",
+      "platform": "rhel",
+      "title": "SELinux policy or boolean changed",
+      "match": {
+        "text": "type=MAC_POLICY_LOAD|type=MAC_CONFIG_CHANGE|semanage|setsebool"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "AC-3",
+        "CM-6"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-selinux-denials",
+      "platform": "rhel",
+      "title": "SELinux denials",
+      "match": {
+        "text": "type=AVC.*denied"
+      },
+      "severity": "low",
+      "flag": "baseline",
+      "nist": [
+        "AC-3",
+        "SI-4"
+      ],
+      "sources": [
+        "RHEL 8 security hardening guide"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-kernel-modules",
+      "platform": "rhel",
+      "title": "Kernel module loaded or removed",
+      "match": {
+        "text": "key=\\\"?(module_chng|modules|kernel_modules)|init_module|finit_module|delete_module|insmod|rmmod|modprobe"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "CM-7",
+        "AU-12",
+        "SI-7"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-time-change",
+      "platform": "rhel",
+      "title": "System time changed",
+      "match": {
+        "text": "key=\\\"?time[-_]change|adjtimex|settimeofday|clock_settime"
+      },
+      "severity": "medium",
+      "flag": "baseline",
+      "nist": [
+        "AU-8"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-perm-changes",
+      "platform": "rhel",
+      "title": "File permission, owner or attribute changes (audited)",
+      "match": {
+        "text": "key=\\\"?(perm_mod|perm_chng)"
+      },
+      "severity": "low",
+      "flag": "baseline",
+      "nist": [
+        "AU-12",
+        "AC-3"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-access-denied",
+      "platform": "rhel",
+      "title": "Unsuccessful file access (permission denied)",
+      "match": {
+        "text": "key=\\\"?(access|unsuccesful-access|unsuccessful-access|perm_access)|exit=-13|exit=-1 "
+      },
+      "severity": "medium",
+      "flag": "threshold",
+      "nist": [
+        "AU-12",
+        "AC-3"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true,
+      "threshold": {
+        "count": 25,
+        "window_minutes": 60,
+        "group_by": [
+          "host",
+          "user"
+        ]
+      }
+    },
+    {
+      "id": "rhel-file-deletes",
+      "platform": "rhel",
+      "title": "Audited file deletions",
+      "match": {
+        "text": "key=\\\"?delete"
+      },
+      "severity": "low",
+      "flag": "baseline",
+      "nist": [
+        "AU-12"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-mounts",
+      "platform": "rhel",
+      "title": "Filesystem mounted or unmounted",
+      "match": {
+        "text": "key=\\\"?(export|mount|privileged-mount)"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "AU-12",
+        "MP-7"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-software",
+      "platform": "rhel",
+      "title": "Software installed, updated or removed",
+      "match": {
+        "text": "type=SOFTWARE_UPDATE|(yum|dnf)(\\[\\d+\\])?: (Installed|Erased|Updated|Upgraded)|rpm.*(installed|erased)"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "CM-11",
+        "CM-3",
+        "CM-8"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)",
+        "RHEL 8 security hardening guide"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-aide",
+      "platform": "rhel",
+      "title": "AIDE found file changes",
+      "match": {
+        "text": "AIDE.*(found differences|changed|added|removed)|aide.*(differences|mismatch)"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "SI-7",
+        "CM-3"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-av",
+      "platform": "rhel",
+      "title": "Antivirus detection",
+      "match": {
+        "text": "(clamd|ClamAV|freshclam|mfetp|ENS|McAfee|Trellix).*(FOUND|detected|infected|threat|quarantin)"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "SI-3"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-av-disabled",
+      "platform": "rhel",
+      "title": "Antivirus stopped or disabled",
+      "match": {
+        "text": "(clamd|mfetp|McAfee|Trellix|ENS).*(stopped|disabled|not running|failed)"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "SI-3"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-firewall",
+      "platform": "rhel",
+      "title": "Host firewall changed",
+      "match": {
+        "text": "firewalld.*(reload|ERROR|changed)|firewall-cmd"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "SC-7",
+        "CM-6"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-ssh-config",
+      "platform": "rhel",
+      "title": "SSH server configuration changed",
+      "match": {
+        "text": "key=\\\"?sshd_config|/etc/ssh/sshd_config"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AC-17",
+        "CM-6"
+      ],
+      "sources": [
+        "RHEL 8 security hardening guide"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-boot-shutdown",
+      "platform": "rhel",
+      "title": "System boot, shutdown or reboot",
+      "match": {
+        "text": "type=SYSTEM_(BOOT|SHUTDOWN|RUNLEVEL)|systemd-logind.*(reboot|power-off)|Reached target Shutdown"
+      },
+      "severity": "low",
+      "flag": "always",
+      "nist": [
+        "AU-12"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-kernel-errors",
+      "platform": "rhel",
+      "title": "Kernel errors (out of memory, faults, disk I/O)",
+      "match": {
+        "text": "kernel:.*(Out of memory|oom-kill|BUG:|Oops|segfault|I/O error)"
+      },
+      "severity": "medium",
+      "flag": "baseline",
+      "nist": [
+        "SI-4"
+      ],
+      "sources": [
+        "RHEL 8 security hardening guide"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "net-login-failed",
+      "platform": "network",
+      "title": "Failed device logins",
+      "match": {
+        "text": "%SEC_LOGIN-4-LOGIN_FAILED|%AAA-.*(FAIL|failed)|Login failed"
+      },
+      "severity": "high",
+      "flag": "threshold",
+      "nist": [
+        "AC-7",
+        "SI-4"
+      ],
+      "sources": [
+        "Cisco IOS system message guide"
+      ],
+      "enabled": true,
+      "threshold": {
+        "count": 5,
+        "window_minutes": 15,
+        "group_by": [
+          "host",
+          "source_ip"
+        ]
+      }
+    },
+    {
+      "id": "net-config-changed",
+      "platform": "network",
+      "title": "Device configuration changed",
+      "match": {
+        "text": "%SYS-5-CONFIG_I|%PARSER-5-CFGLOG_LOGGEDCMD|%SYS-5-CONFIG"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "CM-3",
+        "CM-6",
+        "AU-12"
+      ],
+      "sources": [
+        "Cisco IOS system message guide"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "net-login-success",
+      "platform": "network",
+      "title": "Device login",
+      "match": {
+        "text": "%SEC_LOGIN-5-LOGIN_SUCCESS"
+      },
+      "severity": "low",
+      "flag": "after_hours",
+      "nist": [
+        "AC-2(12)",
+        "AC-17"
+      ],
+      "sources": [
+        "Cisco IOS system message guide"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "net-reload",
+      "platform": "network",
+      "title": "Device reloaded or restarted",
+      "match": {
+        "text": "%SYS-5-RELOAD|%SYS-5-RESTART|%SYS-6-BOOTTIME"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "AU-12",
+        "SI-4"
+      ],
+      "sources": [
+        "Cisco IOS system message guide"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "net-interface-down",
+      "platform": "network",
+      "title": "Interface down",
+      "match": {
+        "text": "%LINK-3-UPDOWN.*down|%LINEPROTO-5-UPDOWN.*down"
+      },
+      "severity": "low",
+      "flag": "baseline",
+      "nist": [
+        "SI-4",
+        "SC-7"
+      ],
+      "sources": [
+        "Cisco IOS system message guide"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "net-port-security",
+      "platform": "network",
+      "title": "Port security violation or port disabled",
+      "match": {
+        "text": "%PORT_SECURITY-2-PSECURE_VIOLATION|%PM-4-ERR_DISABLE|%DOT1X.*FAIL"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AC-3",
+        "SC-7"
+      ],
+      "sources": [
+        "Cisco IOS system message guide"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "net-acl-deny",
+      "platform": "network",
+      "title": "Traffic denied by access list",
+      "match": {
+        "text": "%SEC-6-IPACCESSLOG(D|P|NP)?.*denied"
+      },
+      "severity": "low",
+      "flag": "threshold",
+      "nist": [
+        "SC-7",
+        "SI-4"
+      ],
+      "sources": [
+        "Cisco IOS system message guide"
+      ],
+      "enabled": true,
+      "threshold": {
+        "count": 100,
+        "window_minutes": 60,
+        "group_by": [
+          "host",
+          "source_ip"
+        ]
+      }
+    },
+    {
+      "id": "any-sender-silent",
+      "platform": "any",
+      "title": "Expected sender has gone silent",
+      "match": {
+        "text": ""
+      },
+      "severity": "high",
+      "flag": "silence",
+      "nist": [
+        "AU-5",
+        "SI-4"
+      ],
+      "sources": [
+        "Site requirement"
+      ],
+      "enabled": true,
+      "note": "Raised by the coverage check, not by a message: any sender quiet for longer than its usual gap."
+    }
+  ],
+  "match_explained": {
+    "event_ids": "Windows event numbers",
+    "log": "Windows log name as the forwarder reports it (* = any sub-log)",
+    "provider": "event source, when the number alone is ambiguous",
+    "any_of": "a list of event_ids/log/provider sets; any one matching is enough",
+    "logon_types": "4624 logon types to include (2 interactive, 10 remote desktop, 11 cached)",
+    "text": "regular expression on the message text (RHEL and network devices)"
+  }
+}

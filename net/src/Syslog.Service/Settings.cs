@@ -1,0 +1,196 @@
+using Syslog.Collector;
+using Syslog.Storage;
+
+namespace Syslog.Service;
+
+#pragma warning disable CA1819 // settings arrays are bound from appsettings.json
+
+/// <summary>Everything in appsettings.json, bound by section.</summary>
+public sealed class Settings
+{
+    /// <summary>
+    /// Fills list defaults after binding. (The .NET settings binder adds configured list items
+    /// to any defaults set in code instead of replacing them, so lists start empty and get
+    /// their defaults here, only when the file leaves them out.) Also removes duplicates.
+    /// </summary>
+    public Settings WithDefaults()
+    {
+        Listen.Hosts = Listen.Hosts.Length == 0 ? ["0.0.0.0", "::"] : Listen.Hosts.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        Tcp.Ports = Tcp.Ports.Length == 0 ? [1468, 601] : Tcp.Ports.Distinct().ToArray();
+        return this;
+    }
+
+    public DatabaseSettings Database { get; set; } = new();
+    public ListenSettings Listen { get; set; } = new();
+    public UdpSettings Udp { get; set; } = new();
+    public TcpSettings Tcp { get; set; } = new();
+    public TlsSettings Tls { get; set; } = new();
+    public StatusSettings Status { get; set; } = new();
+    public LogSettings Log { get; set; } = new();
+    public CompareSettings Compare { get; set; } = new();
+    public Syslog.Reports.ReportSettings Reports { get; set; } = new();
+    public Syslog.Reports.EmailSettings Email { get; set; } = new();
+
+    public StoreOptions ToStoreOptions() => new()
+    {
+        ConnectionString = Database.ConnectionString,
+        SpoolDirectory = Database.SpoolDirectory,
+        RetentionDays = Database.RetentionDays,
+        BatchSize = Database.BatchSize,
+        FlushInterval = TimeSpan.FromSeconds(Database.FlushIntervalSeconds),
+    };
+
+    public ListenOptions ToListenOptions() => new()
+    {
+        Hosts = Listen.Hosts,
+        MaxMessage = Listen.MaxMessage,
+        MaxConnections = Listen.MaxConnections,
+        IdleTimeout = TimeSpan.FromSeconds(Listen.IdleTimeoutSeconds),
+    };
+
+    /// <summary>Problems that would stop the service from working, in plain words.</summary>
+    public List<string> Validate()
+    {
+        var p = new List<string>();
+        if (string.IsNullOrWhiteSpace(Database.ConnectionString) || Database.ConnectionString.Contains("CHANGE_ME", StringComparison.Ordinal))
+        {
+            p.Add("Database:ConnectionString is not set (still CHANGE_ME)");
+        }
+        if (string.IsNullOrWhiteSpace(Database.SpoolDirectory))
+        {
+            p.Add("Database:SpoolDirectory is empty");
+        }
+        if (Database.RetentionDays < 1)
+        {
+            p.Add("Database:RetentionDays must be at least 1");
+        }
+        if (Listen.Hosts.Length == 0)
+        {
+            p.Add("Listen:Hosts is empty");
+        }
+        foreach (var h in Listen.Hosts)
+        {
+            if (!System.Net.IPAddress.TryParse(h, out _))
+            {
+                p.Add($"Listen:Hosts has \"{h}\", which is not an IP address");
+            }
+        }
+        if (Listen.MaxMessage is < 480 or > 1048576)
+        {
+            p.Add("Listen:MaxMessage must be between 480 and 1048576");
+        }
+        var ports = Ports().ToList();
+        foreach (var dup in ports.GroupBy(x => x).Where(g => g.Count() > 1))
+        {
+            p.Add($"{dup.Key.Protocol} port {dup.Key.Port} is configured twice");
+        }
+        if (ports.Any(x => x.Port is < 1 or > 65535))
+        {
+            p.Add("a port is outside 1-65535");
+        }
+        if (!Udp.Enabled && !Tcp.Enabled && !Tls.Enabled)
+        {
+            p.Add("Udp, Tcp and Tls are all disabled: nothing would be received");
+        }
+        if (Email.Enabled && (string.IsNullOrWhiteSpace(Email.Server) || string.IsNullOrWhiteSpace(Email.From) || Email.To.Length == 0))
+        {
+            p.Add("Email is enabled but Server, From or To is empty");
+        }
+        foreach (var (name, value) in new[] { ("Reports:DailyAt", Reports.DailyAt), ("Reports:WeeklyAt", Reports.WeeklyAt) })
+        {
+            if (!TimeOnly.TryParse(value, System.Globalization.CultureInfo.InvariantCulture, out _))
+            {
+                p.Add($"{name} must be a time like 06:00");
+            }
+        }
+        if (Tls.Enabled && string.IsNullOrWhiteSpace(Tls.CertificateThumbprint) && string.IsNullOrWhiteSpace(Tls.PfxFile)
+            && string.IsNullOrWhiteSpace(Tls.PemCertificateFile))
+        {
+            p.Add("Tls is enabled but no certificate is set (CertificateThumbprint, PfxFile or PemCertificateFile)");
+        }
+        return p;
+    }
+
+    /// <summary>Every port the service listens on, for firewall rules.</summary>
+    public IEnumerable<(string Protocol, int Port)> Ports()
+    {
+        if (Udp.Enabled)
+        {
+            yield return ("UDP", Udp.Port);
+        }
+        if (Tcp.Enabled)
+        {
+            foreach (var p in Tcp.Ports)
+            {
+                yield return ("TCP", p);
+            }
+        }
+        if (Tls.Enabled)
+        {
+            yield return ("TCP", Tls.Port);
+        }
+    }
+}
+
+public sealed class DatabaseSettings
+{
+    public string ConnectionString { get; set; } = "";
+    public string SpoolDirectory { get; set; } = @"D:\SyslogV2\spool";
+    public int RetentionDays { get; set; } = 730;
+    public int BatchSize { get; set; } = 2000;
+    public double FlushIntervalSeconds { get; set; } = 1.0;
+}
+
+public sealed class ListenSettings
+{
+    public string[] Hosts { get; set; } = [];
+    public int MaxMessage { get; set; } = 65536;
+    public int MaxConnections { get; set; } = 2000;
+    public int IdleTimeoutSeconds { get; set; } = 900;
+}
+
+public sealed class UdpSettings
+{
+    public bool Enabled { get; set; } = true;
+    public int Port { get; set; } = 514;
+    public int ReceiveBufferMB { get; set; } = 8;
+    public int Receivers { get; set; } = 2;
+}
+
+public sealed class TcpSettings
+{
+    public bool Enabled { get; set; } = true;
+    public int[] Ports { get; set; } = [];
+}
+
+public sealed class TlsSettings
+{
+    public bool Enabled { get; set; }
+    public int Port { get; set; } = 6514;
+    public string CertificateThumbprint { get; set; } = "";
+    public string PfxFile { get; set; } = "";
+    public string PfxPassword { get; set; } = "";
+    public string PemCertificateFile { get; set; } = "";
+    public string PemKeyFile { get; set; } = "";
+    public bool RequireClientCertificate { get; set; }
+}
+
+public sealed class StatusSettings
+{
+    public string File { get; set; } = @"D:\SyslogV2\status.json";
+    public int IntervalSeconds { get; set; } = 5;
+}
+
+public sealed class CompareSettings
+{
+    /// <summary>The old (production) server's SQLite database, opened read-only.</summary>
+    public string OldDatabase { get; set; } = @"D:\Syslog_Server\SyslogServer\syslog.db";
+    /// <summary>Where comparison and replay reports are written.</summary>
+    public string Directory { get; set; } = @"D:\SyslogV2\compare";
+}
+
+public sealed class LogSettings
+{
+    public string Directory { get; set; } = @"D:\SyslogV2\logs";
+    public int RetainDays { get; set; } = 90;
+}

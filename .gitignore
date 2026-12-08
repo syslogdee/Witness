@@ -1,0 +1,12 @@
+bin/
+obj/
+TestResults/
+publish/
+*.user
+.vs/
+__pycache__/
+*.pyc
+v2/wheels/
+*.zip
+appsettings.Production.json
+appsettings.local.json

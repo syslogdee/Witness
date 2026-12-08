@@ -1,0 +1,45 @@
+# Syslog collector settings. Copy to collector.toml and edit.
+# Relative paths are relative to this file's folder.
+
+[database]
+# Log in as syslog_writer. Leave dsn empty to read it from the SYSLOG_DSN
+# environment variable instead (keeps the password out of this file).
+dsn = "host=localhost dbname=syslog user=syslog_writer password=CHANGE_ME"
+spool_dir = 'D:\SyslogV2\spool'
+retention_days = 730
+
+[listen]
+# Both IPv4 and IPv6 on every interface. Remove "::" if IPv6 is disabled.
+hosts = ["0.0.0.0", "::"]
+max_message = 65536        # bytes; longer frames are cut to this, never dropped
+max_connections = 2000     # TCP + TLS sessions at once
+idle_timeout = 900         # seconds before a silent TCP session is closed
+
+[udp]
+enabled = true
+port = 514
+receive_buffer_mb = 8
+
+[tcp]
+enabled = true
+ports = [1468, 601]        # 1468 is Kiwi's default, 601 is the RFC 6587 port
+
+[tls]
+# RFC 5425 syslog over TLS. certfile/keyfile are PEM files.
+enabled = false
+port = 6514
+certfile = 'D:\SyslogV2\tls\server.crt'
+keyfile = 'D:\SyslogV2\tls\server.key'
+cafile = ""                # set, with require_client_cert, to accept only known senders
+require_client_cert = false
+
+[status]
+file = 'D:\SyslogV2\status.json'
+interval = 5
+stop_file = 'D:\SyslogV2\STOP'     # stop_collector.bat creates this to stop cleanly
+
+[log]
+file = 'D:\SyslogV2\logs\collector.log'
+level = "INFO"
+max_mb = 50
+keep = 10

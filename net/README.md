@@ -1,0 +1,49 @@
+# Syslog Server v2 (C# / .NET 10)
+
+The production code base of the new syslog server, replacing the Python
+version in `v2/` (which stays as the reference implementation and test oracle).
+See the plan's "Design decisions" section, D1, for why C#.
+
+## Layout
+
+| Project | What it is |
+| --- | --- |
+| `src/Syslog.Core` | Message record, parser (RFC 5424, RFC 3164, Cisco, Windows forwarders), RFC 6587 framing, masking |
+| `src/Syslog.Storage` | PostgreSQL store: batched binary COPY, disk spool (same format as the Python version), split-and-quarantine of bad rows, integrity chain, partition upkeep |
+| `src/Syslog.Collector` | UDP, TCP and TLS listeners; per-listener counters; a listener loop can never be stopped by what a sender sends |
+| `src/Syslog.Service` | `SyslogServer.exe`: the Windows service, plus the commands check, selftest, verify-db, send-test, loadtest, install, uninstall |
+| `src/Syslog.Verify` | The checks, shared by the test suite and the shipped .exe, and the golden corpus |
+| `tests/Syslog.Tests` | xUnit: one test per core check, plus the storage checks against a test database |
+| `tests/Syslog.SelfTest` | Developer harness: `--parity` for comparing with the Python reference |
+
+The database schema is shared with the Python version, unchanged (`schema/*.sql` in the release).
+
+## Testing
+
+    dotnet test                                   # needs SYSLOG_TEST_WRITER and SYSLOG_TEST_ADMIN
+    dotnet test --filter Category!=Database       # no database
+
+Lab results for 0.3.0 (2 cores, 7 GB, PostgreSQL 16): 29 of 29 tests, run twice in a row
+with the database verifying clean afterwards; storage checks including a PostgreSQL
+restart mid-stream with no loss; through the running service, all 33,360 messages at
+556/s, all 50,000 in a 5,000/s burst, and 100,000 over TCP at about 15,000/s.
+
+## Releasing
+
+    dotnet publish src/Syslog.Service -c Release -r win-x64 --self-contained true -o out
+
+## Build rules
+
+- .NET 10 (long-term support until November 2028), C# latest, nullable references on.
+- Warnings are errors; Microsoft's code analyzers at `latest-recommended`.
+- Invariant globalization, deterministic builds.
+- Released as one self-contained `win-x64` .exe: nothing to install on the server.
+
+## Golden corpus
+
+`src/Syslog.Verify/golden/` holds 4,941 frames (real-shaped messages from
+every sender type plus deliberately mangled copies) and the exact fields the
+reference parser produces for each. The C# parser must match every one, so a
+change that alters parsing anywhere fails the build. Regenerate `expected.txt`
+only for an intended change, and record why.
+
