@@ -124,6 +124,23 @@ public static class PgTools
         return (true, "added (old file kept as pg_hba.conf.before-witness); takes effect at the PostgreSQL restart");
     }
 
+    /// <summary>
+    /// The account as icacls takes it. The registry names built-in service accounts in ways icacls
+    /// refuses ("LocalSystem"), and their names are translated on non-English Windows, so the
+    /// built-in ones are given by their fixed security identifiers.
+    /// </summary>
+    public static string IcaclsAccount(string account)
+    {
+        var a = (account ?? "").Trim();
+        return a.ToUpperInvariant() switch
+        {
+            "LOCALSYSTEM" or "SYSTEM" or @"NT AUTHORITY\SYSTEM" or @".\LOCALSYSTEM" => "*S-1-5-18",
+            "LOCALSERVICE" or @"NT AUTHORITY\LOCALSERVICE" or @"NT AUTHORITY\LOCAL SERVICE" => "*S-1-5-19",
+            "NETWORKSERVICE" or @"NT AUTHORITY\NETWORKSERVICE" or @"NT AUTHORITY\NETWORK SERVICE" => "*S-1-5-20",
+            _ => a,
+        };
+    }
+
     internal static string? FirstQuotedOrWord(string s)
     {
         s = s.Trim();

@@ -157,6 +157,16 @@ public class OpsTests
 
     // ── setup and restore configuration ──────────────────────────────────
 
+    [Theory]
+    [InlineData("LocalSystem", "*S-1-5-18")]
+    [InlineData(@"NT AUTHORITY\SYSTEM", "*S-1-5-18")]
+    [InlineData(@"NT AUTHORITY\LocalService", "*S-1-5-19")]
+    [InlineData(@"NT AUTHORITY\NetworkService", "*S-1-5-20")]
+    [InlineData(@"NT SERVICE\postgresql-x64-18", @"NT SERVICE\postgresql-x64-18")]
+    [InlineData(@".\postgres", @".\postgres")]
+    public void Service_accounts_are_given_to_icacls_in_a_form_it_accepts(string registry, string expected) =>
+        Assert.Equal(expected, PgTools.IcaclsAccount(registry));
+
     [Fact]
     public void Postgres_service_command_line_gives_bin_and_data_folders()
     {

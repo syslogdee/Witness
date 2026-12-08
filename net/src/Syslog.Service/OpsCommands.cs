@@ -258,7 +258,7 @@ public static class OpsCommands
     private static (bool, string) Icacls(string dir, string account)
     {
         var psi = new ProcessStartInfo("icacls.exe") { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
-        foreach (var a in new[] { dir, "/grant", $"{account}:(OI)(CI)M" })
+        foreach (var a in new[] { dir, "/grant", $"{PgTools.IcaclsAccount(account)}:(OI)(CI)M" })
         {
             psi.ArgumentList.Add(a);
         }
