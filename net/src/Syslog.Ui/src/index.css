@@ -42,3 +42,7 @@ body { margin: 0; background: rgb(var(--c-bg)); color: rgb(var(--c-ink)); font-s
 tr:focus-visible { outline: 2px solid rgb(var(--c-accent)); outline-offset: -2px; }
 button:focus-visible, a:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid rgb(var(--c-accent)); outline-offset: 1px; }
 [role="dialog"]:focus { outline: none; }
+
+/* Roomy rows (Settings, "Rows"): taller rows and slightly larger text in every list. */
+[data-density="roomy"] tbody td { padding-top: 0.5rem; padding-bottom: 0.5rem; }
+[data-density="roomy"] table { font-size: 13px; }

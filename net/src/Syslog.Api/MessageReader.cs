@@ -214,11 +214,28 @@ public sealed class MessageReader(string connectionString) : IMessageReader
         string? hostname, string? sourceIp, short? minSeverity, int? eventId, string? text,
         DateTimeOffset? since, DateTimeOffset? until, int seconds, CancellationToken ct)
     {
-        var where = BuildFilter(hostname, minSeverity, eventId, text);
-        var extra = new List<string>();
         await using var conn = new NpgsqlConnection(connectionString);
         await conn.OpenAsync(ct).ConfigureAwait(false);
         await using var cmd = conn.CreateCommand();
+        var where = SearchWhere(cmd, hostname, sourceIp, minSeverity, eventId, text, since, until);
+        cmd.CommandText = $"SELECT count(*) FROM syslog.messages {where}";
+        cmd.CommandTimeout = Math.Clamp(seconds, 1, 60);
+        try
+        {
+            return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) ?? 0L, System.Globalization.CultureInfo.InvariantCulture);
+        }
+        catch (NpgsqlException e) when (e.InnerException is TimeoutException || e.SqlState == "57014")
+        {
+            return null;
+        }
+    }
+
+    /// <summary>The WHERE clause of a search (no paging), with its parameters added to <paramref name="cmd"/>.</summary>
+    private static string SearchWhere(NpgsqlCommand cmd, string? hostname, string? sourceIp, short? minSeverity, int? eventId, string? text,
+                                      DateTimeOffset? since, DateTimeOffset? until)
+    {
+        var where = BuildFilter(hostname, minSeverity, eventId, text);
+        var extra = new List<string>();
         if (!string.IsNullOrWhiteSpace(sourceIp) && System.Net.IPAddress.TryParse(sourceIp.Trim(), out var ip))
         {
             extra.Add("source_ip = @sip");
@@ -238,7 +255,6 @@ public sealed class MessageReader(string connectionString) : IMessageReader
         {
             where = (where.Length == 0 ? "WHERE " : where + " AND ") + string.Join(" AND ", extra);
         }
-        cmd.CommandText = $"SELECT count(*) FROM syslog.messages {where}";
         if (!string.IsNullOrWhiteSpace(hostname)) cmd.Parameters.AddWithValue("hostname", hostname);
         if (minSeverity is not null) cmd.Parameters.AddWithValue("minseverity", minSeverity.Value);
         if (eventId is not null) cmd.Parameters.AddWithValue("eventid", eventId.Value);
@@ -250,15 +266,57 @@ public sealed class MessageReader(string connectionString) : IMessageReader
                 cmd.Parameters.AddWithValue("textq", text);
             }
         }
+        return where;
+    }
+
+    /// <summary>A bucket width that gives about 60 bars for the range: 1, 5 or 15 minutes, 1, 3, 6 or 12 hours, or a day.</summary>
+    public static int BucketSeconds(TimeSpan range)
+    {
+        int[] nice = [60, 300, 900, 3600, 10800, 21600, 43200, 86400];
+        var want = range.TotalSeconds / 60;
+        return nice.FirstOrDefault(n => n >= want, 86400);
+    }
+
+    /// <summary>
+    /// Matches over time for a search: counts per bucket from <paramref name="since"/> to <paramref name="until"/>.
+    /// Gives up after <paramref name="seconds"/> and returns null (counting over many days can take long).
+    /// </summary>
+    public async Task<(DateTimeOffset From, int BucketSeconds, long[] Counts)?> SearchHistogramAsync(
+        string? hostname, string? sourceIp, short? minSeverity, int? eventId, string? text,
+        DateTimeOffset since, DateTimeOffset until, int seconds, CancellationToken ct)
+    {
+        if (until <= since)
+        {
+            return null;
+        }
+        var width = BucketSeconds(until - since);
+        var first = since.ToUnixTimeSeconds() / width;
+        var n = (int)Math.Min(2000, ((until.ToUnixTimeSeconds() - 1) / width) - first + 1);
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        var where = SearchWhere(cmd, hostname, sourceIp, minSeverity, eventId, text, since, until);
+        cmd.CommandText = $"SELECT floor(extract(epoch FROM received_at) / @w)::bigint, count(*) FROM syslog.messages {where} GROUP BY 1";
+        cmd.Parameters.AddWithValue("w", width);
         cmd.CommandTimeout = Math.Clamp(seconds, 1, 60);
+        var counts = new long[Math.Max(1, n)];
         try
         {
-            return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) ?? 0L, System.Globalization.CultureInfo.InvariantCulture);
+            await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            while (await r.ReadAsync(ct).ConfigureAwait(false))
+            {
+                var i = r.GetInt64(0) - first;
+                if (i >= 0 && i < counts.Length)
+                {
+                    counts[i] = r.GetInt64(1);
+                }
+            }
         }
         catch (NpgsqlException e) when (e.InnerException is TimeoutException || e.SqlState == "57014")
         {
             return null;
         }
+        return (DateTimeOffset.FromUnixTimeSeconds(first * width), width, counts);
     }
 
     /// <summary>What one sender sent just before and after a message (same address), oldest first.</summary>

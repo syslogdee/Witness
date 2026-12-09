@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { canAct, fetchFile, gql, saveBlob } from "../api/client";
 import type { Report } from "../api/types";
+import { Review } from "./Review";
 import { StateSlot } from "../components/StateSlot";
 import { dt } from "../state/prefs";
 
@@ -64,6 +65,7 @@ export function Reports() {
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [reviewing, setReviewing] = useState(false);
 
   async function load(keep?: string) {
     setLoading(true);
@@ -83,6 +85,7 @@ export function Reports() {
 
   function pick(r: Report | null) {
     setSel(r);
+    setReviewing(false);
     setHtml(null);
     setViewing(null);
     setNote("");
@@ -150,7 +153,9 @@ export function Reports() {
       </div>
 
       <div className="flex-1 min-w-0 flex flex-col">
-        {sel ? (
+        {sel && reviewing ? (
+          <Review report={sel} onClose={() => setReviewing(false)} onSigned={() => void load(sel.periodStart)} />
+        ) : sel ? (
           <>
             <div className="shrink-0 border-b border-edge px-3 py-2 text-[12px] space-y-2">
               <div className="flex flex-wrap items-center gap-2">
@@ -160,6 +165,9 @@ export function Reports() {
                   </button>
                 ))}
                 <Downloads files={sel.files} onPick={(name) => void download(sel, name)} />
+                {sel.job === "weekly" && sel.status === "done" && (
+                  <button className={`btn ${sel.review ? "" : "btn-primary"}`} onClick={() => setReviewing(true)}>{sel.review ? "Open the guided review" : "Start the guided review"}</button>
+                )}
                 <span className="flex-1" />
                 {sel.sha256 && <span className="text-dim font-mono truncate max-w-[50%]" title={`SHA-256 of the report page: ${sel.sha256}`}>SHA-256 {sel.sha256.slice(0, 16)}…</span>}
               </div>

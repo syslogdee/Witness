@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { getRole, gql, onSessionChange, refreshSession, sessionExpires, sessionUser } from "../api/client";
-import { dt, setPrefs, usePrefs, type Theme, type Zone } from "../state/prefs";
+import { dt, setPrefs, usePrefs, type Density, type Theme, type Zone } from "../state/prefs";
 import { SHORTCUTS } from "../components/Shortcuts";
 
 interface ServiceInfo { version: string; machine: string; utcNow: string; }
@@ -37,6 +37,8 @@ export function Settings() {
             onChange={(v) => setPrefs({ theme: v as Theme })} />
           <Pick label="Times" value={prefs.zone} options={[["local", "This computer's time zone"], ["utc", "UTC"]]}
             onChange={(v) => setPrefs({ zone: v as Zone })} />
+          <Pick label="Rows" value={prefs.density} options={[["compact", "Compact (more on screen)"], ["roomy", "Roomy (easier to read)"]]}
+            onChange={(v) => setPrefs({ density: v as Density })} />
           <p className="text-dim">Saved in this browser only. Filters on Search, Senders and Watchlist are remembered the same way.</p>
         </Card>
         <Card title="Session">

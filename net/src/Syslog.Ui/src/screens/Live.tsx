@@ -4,12 +4,14 @@ import { rowTint, SEVERITY_CLASS, SEVERITY_LABELS, type Message } from "../api/t
 import { MessageDetail } from "../components/MessageDetail";
 import { StateSlot } from "../components/StateSlot";
 import { rowKeys } from "../components/Table";
+import { summarize } from "../lib/explain";
 import { useAliases } from "../state/Aliases";
 import { fetchRecent, useFeed } from "../state/Feed";
 import { loadFilters, saveFilters, tm } from "../state/prefs";
 
 export function Live({ onSearchSender }: { onSearchSender: (ip: string) => void }) {
   const { nameOf } = useAliases();
+  const plain = loadFilters<{ plain?: boolean }>("search-columns", {}).plain !== false;     // the Columns choice on Search
   const { messages, setMessages, paused, setPaused } = useFeed();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -126,7 +128,7 @@ export function Live({ onSearchSender }: { onSearchSender: (ip: string) => void 
                     )}
                   </td>
                   <td className="px-3 py-1 whitespace-nowrap text-dim">{m.appName ?? "—"}</td>
-                  <td className="px-3 py-1 truncate max-w-0">{firstLine(m.message)}</td>
+                  <td className="px-3 py-1 truncate max-w-0">{(plain ? summarize(m.message, m.eventId) : null) ?? firstLine(m.message)}</td>
                 </tr>
               ))}
             </tbody>

@@ -3,15 +3,21 @@ import { gql } from "../api/client";
 import { ago, SENDER_FIELDS, senderNote, SEVERITY_LABELS, type SenderDetail, type SenderSummary } from "../api/types";
 import { canAct } from "../api/client";
 import { useAliases } from "../state/Aliases";
+import { useConsole } from "../state/Console";
+import { useUi } from "../state/Ui";
 import { Bars } from "../components/Bars";
 import { StateSlot } from "../components/StateSlot";
+import { Term } from "../components/Tip";
 import { rowKeys, SortTh, usePanelFocus, useSort } from "../components/Table";
 import { dt, loadFilters, saveFilters, tm } from "../state/prefs";
 
 const RANGES = [1, 7, 14, 30];
 const DOT: Record<string, string> = { ok: "bg-ok", overdue: "bg-warn", stopped: "bg-edge" };
 
-export function Senders({ onSearch }: { onSearch: (sourceIp: string) => void }) {
+export function Senders({ onSearch, openAddress }: { onSearch: (sourceIp: string) => void; openAddress?: string | null }) {
+  const { senderInfo } = useConsole();
+  const [group, setGroup] = useState("");
+  const groups = [...new Set(Object.values(senderInfo).map((i) => i.group).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const saved = loadFilters("senders", { days: 7, text: "", overdueOnly: false });
   const [days, setDays] = useState(saved.days);
   const [text, setText] = useState(saved.text);
@@ -20,6 +26,7 @@ export function Senders({ onSearch }: { onSearch: (sourceIp: string) => void }) 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<SenderSummary | null>(null);
+  const opened = useRef(false);
 
   useEffect(() => saveFilters("senders", { days, text, overdueOnly }), [days, text, overdueOnly]);
 
@@ -30,6 +37,10 @@ export function Senders({ onSearch }: { onSearch: (sourceIp: string) => void }) 
       const d = await gql<{ senders: SenderSummary[] }>(
         `query($d:Int!){ senders(days:$d){ ${SENDER_FIELDS} } }`, { d: days });
       setRows(d.senders);
+      if (openAddress && !opened.current) {
+        opened.current = true;      // arriving from "open this sender's page"
+        setSel(d.senders.find((x) => x.address === openAddress) ?? null);
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load senders");
     } finally {
@@ -40,11 +51,12 @@ export function Senders({ onSearch }: { onSearch: (sourceIp: string) => void }) 
 
   const shown = useMemo(() => {
     const t = text.trim().toLowerCase();
-    return rows.filter((r) => (!overdueOnly || r.status === "overdue") &&
-      (!t || r.address.includes(t) || r.name.toLowerCase().includes(t) || r.hostnames.some((h) => h.toLowerCase().includes(t))));
-  }, [rows, text, overdueOnly]);
-  const { sorted, sort, toggle } = useSort(shown, (r: SenderSummary, k: "name" | "address" | "last" | "hour" | "day" | "total") =>
-    k === "name" ? r.name : k === "address" ? r.address : k === "last" ? r.lastSeen : k === "hour" ? r.lastHour : k === "day" ? r.last24h : r.total);
+    return rows.filter((r) => (!overdueOnly || r.status === "overdue") && (!group || senderInfo[r.address]?.group === group) &&
+      (!t || r.address.includes(t) || r.name.toLowerCase().includes(t) || r.hostnames.some((h) => h.toLowerCase().includes(t)) ||
+        `${senderInfo[r.address]?.owner ?? ""} ${senderInfo[r.address]?.location ?? ""} ${senderInfo[r.address]?.note ?? ""} ${senderInfo[r.address]?.group ?? ""}`.toLowerCase().includes(t)));
+  }, [rows, text, overdueOnly, group, senderInfo]);
+  const { sorted, sort, toggle } = useSort(shown, (r: SenderSummary, k: "name" | "group" | "address" | "last" | "hour" | "day" | "total") =>
+    k === "name" ? r.name : k === "group" ? senderInfo[r.address]?.group : k === "address" ? r.address : k === "last" ? r.lastSeen : k === "hour" ? r.lastHour : k === "day" ? r.last24h : r.total);
   const overdue = rows.filter((r) => r.status === "overdue").length;
   const stopped = rows.filter((r) => r.status === "stopped").length;
 
@@ -56,14 +68,19 @@ export function Senders({ onSearch }: { onSearch: (sourceIp: string) => void }) 
             <button key={d} className={`tab ${days === d ? "tab-active" : ""}`} onClick={() => setDays(d)}>{d === 1 ? "24 hours" : `${d} days`}</button>
           ))}
         </div>
-        <input className="input w-56" placeholder="Name, address or hostname" value={text} onChange={(e) => setText(e.target.value)}
+        {groups.length > 0 && (
+          <select className="input w-40" value={group} onChange={(e) => setGroup(e.target.value)} aria-label="Group">
+            <option value="">all groups</option>{groups.map((g) => <option key={g}>{g}</option>)}
+          </select>
+        )}
+        <input className="input w-56" placeholder="Name, address, owner or note" value={text} onChange={(e) => setText(e.target.value)}
           aria-label="Filter senders" data-shortcut="filter" />
         <label className="flex items-center gap-1.5 text-[12px] text-dim">
           <input type="checkbox" checked={overdueOnly} onChange={(e) => setOverdueOnly(e.target.checked)} /> Overdue only
         </label>
         <span className="flex-1" />
-        <span className="text-[12px] text-dim" title="Overdue: silent for more than three times its longest usual gap (and at least 2 hours). Stopped: nothing for 7 days.">
-          {rows.length} senders{overdue ? `, ${overdue} overdue` : ""}{stopped ? `, ${stopped} stopped` : ""}</span>
+        <span className="text-[12px] text-dim">
+          {rows.length} senders{overdue ? <>, {overdue} <Term k="overdue" /></> : null}{stopped ? <>, {stopped} <Term k="stopped" /></> : null}</span>
         <button className="btn" onClick={() => void load()}>Refresh</button>
       </div>
 
@@ -74,6 +91,7 @@ export function Senders({ onSearch }: { onSearch: (sourceIp: string) => void }) 
             <thead className="sticky top-0 bg-panel2 text-dim">
               <tr className="text-left">
                 <SortTh k="name" sort={sort} toggle={toggle}>sender</SortTh>
+                <SortTh k="group" sort={sort} toggle={toggle}>group</SortTh>
                 <SortTh k="address" sort={sort} toggle={toggle}>address</SortTh>
                 <th className="px-3 py-1.5 font-normal hidden xl:table-cell">hostnames in the messages</th>
                 <SortTh k="last" sort={sort} toggle={toggle} desc>last message</SortTh>
@@ -90,6 +108,7 @@ export function Senders({ onSearch }: { onSearch: (sourceIp: string) => void }) 
                     <span className={`inline-block w-2 h-2 rounded-full mr-2 ${DOT[r.status]}`} />
                     {r.name}
                   </td>
+                  <td className="px-3 py-1 text-dim">{senderInfo[r.address]?.group ?? ""}{senderInfo[r.address]?.note ? <span title={senderInfo[r.address]!.note}> ✎</span> : null}</td>
                   <td className="px-3 py-1 font-mono">{r.address}</td>
                   <td className="px-3 py-1 font-mono text-dim truncate max-w-[260px] hidden xl:table-cell">{r.hostnames.join(", ")}</td>
                   <td className={`px-3 py-1 whitespace-nowrap ${r.status === "overdue" ? "text-warn" : "text-dim"}`} title={dt(r.lastSeen)}>
@@ -113,6 +132,22 @@ export function Senders({ onSearch }: { onSearch: (sourceIp: string) => void }) 
 function Detail({ s, onClose, onSearch, onRenamed }: { s: SenderSummary; onClose: () => void; onSearch: (ip: string) => void; onRenamed: () => void }) {
   const aliases = useAliases();
   const panel = usePanelFocus();
+  const ui = useUi();
+  const { senderInfo, reloadSenderInfo } = useConsole();
+  const mine = senderInfo[s.address];
+  const [info, setInfo] = useState({ group: mine?.group ?? "", owner: mine?.owner ?? "", location: mine?.location ?? "", note: mine?.note ?? "" });
+  const infoChanged = info.group !== (mine?.group ?? "") || info.owner !== (mine?.owner ?? "") || info.location !== (mine?.location ?? "") || info.note !== (mine?.note ?? "");
+  const groups = [...new Set(Object.values(senderInfo).map((i) => i.group).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  async function saveInfo() {
+    try {
+      await gql(`mutation($a:String!,$g:String,$o:String,$l:String,$n:String){ setSenderInfo(address:$a, group:$g, owner:$o, location:$l, note:$n) }`,
+        { a: s.address, g: info.group, o: info.owner, l: info.location, n: info.note });
+      reloadSenderInfo();
+      ui.toast("Saved.");
+    } catch (e) {
+      setNameErr(e instanceof Error ? e.message : "Could not save");
+    }
+  }
   const [name, setName] = useState(s.alias ?? "");
   const [nameErr, setNameErr] = useState<string | null>(null);
   async function rename() {
@@ -159,6 +194,21 @@ function Detail({ s, onClose, onSearch, onRenamed }: { s: SenderSummary; onClose
               {nameErr && <div className="text-danger mt-1 ml-[120px]">{nameErr}</div>}
             </div>
           )}
+          <div className="card p-3 space-y-2">
+            <div className="font-semibold">About this sender</div>
+            <div className="grid grid-cols-[112px_1fr] gap-2 items-center">
+              <span className="text-dim">Group</span>
+              <input className="input" list="sender-groups" disabled={!canAct()} value={info.group} onChange={(e) => setInfo({ ...info, group: e.target.value })} placeholder="Windows servers, network, Linux…" aria-label="Group" />
+              <datalist id="sender-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist>
+              <span className="text-dim">Owner</span>
+              <input className="input" disabled={!canAct()} value={info.owner} onChange={(e) => setInfo({ ...info, owner: e.target.value })} placeholder="Who to ask about it" aria-label="Owner" />
+              <span className="text-dim">Location</span>
+              <input className="input" disabled={!canAct()} value={info.location} onChange={(e) => setInfo({ ...info, location: e.target.value })} placeholder="Room, rack, site" aria-label="Location" />
+              <span className="text-dim self-start pt-1.5">Note</span>
+              <textarea className="input h-16 py-1" disabled={!canAct()} value={info.note} onChange={(e) => setInfo({ ...info, note: e.target.value })} placeholder="What it is, what is normal for it" aria-label="Note" />
+            </div>
+            {canAct() && <button className="btn" disabled={!infoChanged} onClick={() => void saveInfo()}>Save</button>}
+          </div>
           <div className="grid grid-cols-[120px_1fr] gap-y-1">
             <span className="text-dim">Status</span><span className={s.status === "overdue" ? "text-warn" : ""}>{s.status === "ok" ? "sending" : s.status}: {senderNote(s)}</span>
             <span className="text-dim">Last message</span><span>{dt(s.lastSeen)} ({ago(s.lastSeen)})</span>

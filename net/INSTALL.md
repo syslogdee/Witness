@@ -1,13 +1,13 @@
 # Witness: installing beside the production server
 
-Release 0.12.0. The new server runs on the SAME machine as the current
+Release 0.13.0. The new server runs on the SAME machine as the current
 (production) syslog server until cutover, on its own ports, so the two never
 compete: the current server keeps UDP 514; the new one uses UDP 5514 and
 TCP 5468. Everything is one program, `SyslogServer.exe`, plus PostgreSQL.
 
 ## Upgrading (the production server today): one command
 
-0.12.0 brings everything since 0.3.1: the web console (an overview page, alerts
+0.13.0 brings everything since 0.3.1: the web console (an overview page, alerts
 with desktop notifications, reports with sign-off, search, senders, the
 watchlist with a rule tester, live messages, rules, users, settings, system log,
 over https), real-time alerts (e-mail within seconds, and
@@ -16,14 +16,14 @@ copy-ready logbook entry and one logbook line per incident), failed-login bursts
 lockouts and correlations, review sign-off, backups with a weekly restore test,
 health alerts, host names, and per-host daily log files. Collection is unchanged.
 
-1. Right-click `witness_0.12.0.zip`, Extract All, and type `C:\` as the
-   destination. That gives `C:\witness_0.12.0\SyslogServer.exe`.
+1. Right-click `witness_0.13.0.zip`, Extract All, and type `C:\` as the
+   destination. That gives `C:\witness_0.13.0\SyslogServer.exe`.
 2. PowerShell **as administrator**:
 
-       cd C:\witness_0.12.0
+       cd C:\witness_0.13.0
        .\SyslogServer.exe upgrade
 
-   (Afterwards `C:\witness_0.12.0` can be deleted; the program runs from `C:\SyslogV2`.)
+   (Afterwards `C:\witness_0.13.0` can be deleted; the program runs from `C:\SyslogV2`.)
 
 It does every step and prints one line per step:
 - finds the installed Witness (from the service), checks the new settings;
@@ -137,6 +137,44 @@ In the console:
 - **Live**: new messages as they arrive, with filters. Live and Search show a
   sender's name when it has one; a message's panel has the full text, "Copy",
   what the sender sent around it, and "Search this sender".
+- **Understanding a message.** A message's panel says in words what it means
+  ("A logon failed, over the network. Here: wrong password"), with what is worth
+  checking, its fields laid out by name, and the watchlist rules it matches. It
+  knows the common Windows security events, SSH, sudo and account changes on
+  Linux, and login and configuration lines from Cisco devices; anything else
+  shows as it came. In lists, a known Windows event shows as one plain line
+  (Search, "Columns", to switch that off). This is reading help only: reports
+  and alerts never use it.
+- **An alert's timeline.** An alert's panel lists its messages in order, with
+  the time between them and which ones led up to the pattern and which
+  completed it.
+- **Click a value.** An address, account, hostname or event ID anywhere in the
+  console opens a small menu: search for it, open the sender's page, or copy it.
+- **Jump box.** Ctrl+K opens a box that goes to a page, a sender or a saved
+  search, or searches the messages for what was typed.
+- **Saved searches.** On Search, "Save this search" keeps the filters under a
+  name, for your account on any computer; "Recent" lists the last searches run
+  in this browser. Above the results, a chart shows the matches over time: drag
+  across it to zoom into that period.
+- **Guided review.** On a weekly packet, "Start the guided review" walks through
+  it in four steps: log integrity, collection gaps, each finding with the action
+  taken, and sign-off. Progress is kept as you go and can be picked up later, or
+  by another reviewer. The sign-off record holds the note and every action
+  written; "Logbook items with the actions taken" downloads them as CSV.
+- **Since you last looked.** The Overview opens with what changed since your
+  last visit (new alerts, senders gone quiet, reports ready, failed backups,
+  failed console sign-ins) until "Got it" is pressed. Clicking the Health card
+  shows what to do about each problem, with the commands to run.
+- **Wall display.** "Wall display" on the Overview (or the address ending
+  `#/wall`) shows the main numbers in large type for a monitor on the wall,
+  refreshing every 30 seconds. It keeps itself signed in for as long as
+  `Api:SessionHours` allows (12 hours by default); after that someone signs in
+  again. Use a Viewer account for it.
+- **Also:** the browser tab shows the open-alert count; acknowledging an alert
+  offers "Undo" for a few seconds (your own acknowledgement, within 10 minutes;
+  both are in the audit log); senders can carry a group, owner, location and
+  note, and be filtered by group; Settings has compact or roomy rows; hover a
+  NIST control or a term such as "overdue" for what it means.
 - In every list, click a column heading to sort by it (again to reverse, a third
   time for the original order). Rows can be reached with Tab, moved between
   with the arrow keys and opened with Enter; Esc closes a panel and returns to
@@ -282,8 +320,8 @@ and in `pg_hba.conf` keep only the `127.0.0.1/32` and `::1/128` lines
 (This section is for a first installation only. To upgrade an installed Witness,
 do not copy files: use the upgrade command at the top of this file.)
 
-Unzip `witness_0.12.0.zip` anywhere. It contains one folder,
-`witness_0.12.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
+Unzip `witness_0.13.0.zip` anywhere. It contains one folder,
+`witness_0.13.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
 so that you have `C:\SyslogV2\SyslogServer.exe` (not one folder deeper).
 
 Upgrading from 0.3.0: copy the new files over the old ones, but keep your
@@ -425,6 +463,7 @@ senders. Detailed steps will come with the cutover release.
 | Per-host daily log files and their SHA-256 manifests | `D:\SyslogV2\hostlogs` |
 | Web console: users, token signing key, sign-in state, certificate | `D:\SyslogV2\users.json`, `api-signing.key`, `login-throttle.json`, `console.pfx` and `console.cer` |
 | Sender names set in the console | `D:\SyslogV2\host-aliases.json` |
+| Console conveniences: saved searches, last visits, sender groups and notes, guided-review progress | `D:\SyslogV2\console-state.json` |
 | Alerts for Witness Notifier (updated every 10 s) | `D:\SyslogV2\alerts.json` |
 | Health (current problems, updated every minute) | `D:\SyslogV2\health.json` |
 | Backups: base backups, WAL archive, restore test | `Backup:Directory` (default `D:\WitnessBackup`): `base`, `wal`, `restore-test` |

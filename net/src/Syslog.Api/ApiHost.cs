@@ -57,6 +57,7 @@ public static class ApiHost
         builder.Services.AddSingleton(options);
         builder.Services.AddSingleton(ctx);
         builder.Services.AddSingleton(new ApiConnection(connectionString));
+        builder.Services.AddSingleton(new ConsoleStore(System.IO.Path.Combine(dataDir, "console-state.json")));
         builder.Services.AddSingleton(tokens);
         builder.Services.AddSingleton(users);
         builder.Services.AddSingleton(throttle);
@@ -105,9 +106,11 @@ public static class ApiHost
             .AddQueryType<Query>()
             .AddTypeExtension<ConsoleQueries>()
             .AddTypeExtension<ConsoleQueries2>()
+            .AddTypeExtension<ConsoleQueries3>()
             .AddMutationType<Mutation>()
             .AddTypeExtension<ConsoleMutations>()
             .AddTypeExtension<ConsoleMutations2>()
+            .AddTypeExtension<ConsoleMutations3>()
             .AddSubscriptionType<Subscription>()
             .AddInMemorySubscriptions()
             .ModifyRequestOptions(o =>

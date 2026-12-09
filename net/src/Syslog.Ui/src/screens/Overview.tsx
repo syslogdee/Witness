@@ -2,9 +2,11 @@ import { useEffect, useState, type ReactNode } from "react";
 import { gql } from "../api/client";
 import { ago, ALERT_FIELDS, SENDER_FIELDS, senderNote, type Overview as OverviewData, type Run } from "../api/types";
 import { StateSlot } from "../components/StateSlot";
+import { Panel } from "../components/Table";
+import { advise } from "../lib/health";
 import type { Screen } from "../App";
 import { ALERT_SEV } from "./Alerts";
-import { tm } from "../state/prefs";
+import { dt, tm } from "../state/prefs";
 
 const Q = `{ overview {
   machine at messagesLast5Min messagesLastHour messagesLast24h sendersActive overdueSenders stoppedSenders openAlerts openHighAlerts unsignedWeekly
@@ -25,6 +27,8 @@ const TONE: Record<Tone, string> = { ok: "bg-ok", warn: "bg-warn", bad: "bg-dang
 export function Overview({ onNavigate }: { onNavigate: (s: Screen) => void }) {
   const [d, setD] = useState<OverviewData | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [since, setSince] = useState<Since | null>(null);
+  const [healthOpen, setHealthOpen] = useState(false);
 
   async function load() {
     try {
@@ -38,6 +42,12 @@ export function Overview({ onNavigate }: { onNavigate: (s: Screen) => void }) {
   useEffect(() => {
     void load();
     const t = setInterval(() => void load(), 60000);
+    // What changed since the last visit. A first visit, or one with nothing new, just moves the marker to now.
+    gql<{ sinceLastVisit: Since | null }>(`{ sinceLastVisit { since newAlerts newHighAlerts items { kind text detail } } }`).then((r) => {
+      const x = r.sinceLastVisit;
+      if (x && x.items.length > 0) setSince(x);
+      else void gql(`mutation { markSeen }`).catch(() => {});
+    }).catch(() => {});
     return () => clearInterval(t);
   }, []);
 
@@ -56,15 +66,37 @@ export function Overview({ onNavigate }: { onNavigate: (s: Screen) => void }) {
         <h1 className="text-[16px] font-semibold">{d.machine}</h1>
         <span className="text-dim text-[12px]">updated {tm(d.at)} · refreshes every minute</span>
         <span className="flex-1" />
+        <button className="btn" onClick={() => onNavigate("wall")} title="A full-screen view for a monitor on the wall">Wall display</button>
         <button className="btn" onClick={() => void load()}>Refresh</button>
       </div>
 
+      {since && (
+        <div className="card mb-4 p-3 border-accent/50">
+          <div className="flex items-baseline gap-2 mb-2">
+            <span className="font-semibold">Since you last looked</span>
+            <span className="text-dim text-[12px]">{dt(since.since)} ({ago(since.since)})</span>
+            <span className="flex-1" />
+            <button className="btn btn-primary h-7" onClick={() => { setSince(null); void gql(`mutation { markSeen }`).catch(() => {}); }}>Got it</button>
+          </div>
+          <ul className="grid gap-x-6 gap-y-1 md:grid-cols-2 text-[12px]">
+            {since.items.map((it, i) => (
+              <li key={i}>
+                <button className="text-left w-full flex gap-2 hover:text-accent" onClick={() => onNavigate(SINCE_PAGE[it.kind] ?? "overview")}>
+                  <span className={`mt-[5px] w-2 h-2 rounded-full shrink-0 ${SINCE_TONE[it.kind] ?? "bg-accent"}`} />
+                  <span><span className="font-semibold">{it.text}</span>{it.detail ? <span className="text-dim"> · {it.detail}</span> : null}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       <div className="grid gap-3 grid-cols-[repeat(auto-fill,minmax(260px,1fr))]">
-        <Card title="Health" tone={!d.health.known ? "none" : d.health.healthy ? "ok" : "bad"}>
+        <Card title="Health" tone={!d.health.known ? "none" : d.health.healthy ? "ok" : "bad"} onClick={d.health.problems.length ? () => setHealthOpen(true) : undefined}>
           {!d.health.known ? <Dim>No health check yet (the health check writes health.json).</Dim>
             : d.health.healthy ? <Big>All checks passed</Big>
             : <ul className="space-y-1">{d.health.problems.map((p, i) => <li key={i} className="text-danger">{p}</li>)}</ul>}
-          {d.health.checkedAt && <Dim>checked {ago(d.health.checkedAt)}</Dim>}
+          {d.health.checkedAt && <Dim>checked {ago(d.health.checkedAt)}{d.health.problems.length ? " · click for what to do" : ""}</Dim>}
         </Card>
 
         <Card title="Messages" tone={d.messagesLast5Min > 0 ? "ok" : "bad"}>
@@ -148,9 +180,40 @@ export function Overview({ onNavigate }: { onNavigate: (s: Screen) => void }) {
           )}
         </div>
       </div>
+      {healthOpen && (
+        <Panel title="Health: what to do" onClose={() => setHealthOpen(false)} width={620}>
+          <div className="p-4 space-y-4 text-[12px]">
+            <div className="text-dim">Commands are run on the server, in PowerShell as administrator, in <span className="font-mono">C:\SyslogV2</span>.</div>
+            {d.health.problems.map((p, i) => {
+              const a = advise(p);
+              return (
+                <div key={i} className="card p-3 space-y-2">
+                  <div className="text-danger font-semibold">{p}</div>
+                  <ol className="list-decimal ml-4 space-y-1">{a.steps.map((s) => <li key={s}>{s}</li>)}</ol>
+                  {a.commands.map((c) => <Command key={c} text={c} />)}
+                </div>
+              );
+            })}
+          </div>
+        </Panel>
+      )}
     </div>
   );
 }
+
+function Command({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex items-center gap-2">
+      <code className="flex-1 font-mono bg-bg border border-edge rounded px-2 py-1 break-all">{text}</code>
+      <button className="btn h-7" onClick={() => void navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {})}>{copied ? "Copied" : "Copy"}</button>
+    </div>
+  );
+}
+
+interface Since { since: string; newAlerts: number; newHighAlerts: number; items: { kind: string; text: string; detail: string | null }[]; }
+const SINCE_PAGE: Record<string, Screen> = { alert: "alerts", alert_high: "alerts", sender: "senders", report: "reports", report_failed: "reports", backup_failed: "overview", signin_failed: "system" };
+const SINCE_TONE: Record<string, string> = { alert_high: "bg-danger", alert: "bg-warn", sender: "bg-warn", report: "bg-ok", report_failed: "bg-danger", backup_failed: "bg-danger", signin_failed: "bg-warn" };
 
 /** The 48-hour chart: full width, a faint line at the busiest hour, exact counts on hover. */
 function Chart({ values, labels }: { values: number[]; labels: string[] }) {

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { gql } from "../api/client";
 import { SEVERITY_LABELS } from "../api/types";
 import { StateSlot } from "../components/StateSlot";
+import { Nist, Term } from "../components/Tip";
+import { Pivot } from "../state/Ui";
 import { rowKeys, sevRank, SortTh, usePanelFocus, useSort } from "../components/Table";
 import { dt, loadFilters, saveFilters } from "../state/prefs";
 import { ALERT_SEV } from "./Alerts";
@@ -61,7 +63,7 @@ export function Watchlist() {
         <div className="flex flex-wrap items-center gap-2">
           <div className="tabs">
             <button className={`tab ${tab === "rules" ? "tab-active" : ""}`} onClick={() => setTab("rules")}>Rules ({w.rules.length})</button>
-            <button className={`tab ${tab === "correlations" ? "tab-active" : ""}`} onClick={() => setTab("correlations")}>Correlations ({w.correlations.length})</button>
+            <button className={`tab ${tab === "correlations" ? "tab-active" : ""}`} onClick={() => setTab("correlations")}><Term k="correlation">Correlations</Term>&nbsp;({w.correlations.length})</button>
             <button className={`tab ${tab === "test" ? "tab-active" : ""}`} onClick={() => setTab("test")}>Test a message</button>
           </div>
           <span className="flex-1" />
@@ -126,7 +128,7 @@ export function Watchlist() {
               </div>
               <div className="mt-1 font-mono text-dim break-words">{c.pattern}</div>
               {c.note && <div className="mt-1">{c.note}</div>}
-              <div className="mt-1 text-dim">NIST {c.nist.join(", ")}</div>
+              <div className="mt-1 text-dim">NIST <Nist codes={c.nist} /></div>
             </div>
           ))}
         </div>
@@ -155,6 +157,7 @@ function RuleRow({ r, open, onToggle, onTry }: { r: Rule; open: boolean; onToggl
             <div><span className="text-dim">Matches </span><span className="font-mono break-words">{r.matches}</span></div>
             {r.threshold && <div><span className="text-dim">Threshold </span>{r.threshold}</div>}
             {r.note && <div><span className="text-dim">Note </span>{r.note}</div>}
+            <div><span className="text-dim">NIST </span><Nist codes={r.nist} /></div>
             <div><span className="text-dim">Sources </span>{r.sources.join("; ")}</div>
             <div className="flex items-center gap-2 pt-1">
               <span className="font-mono text-dim">{r.id}</span>
@@ -297,7 +300,7 @@ function TrialDrawer({ ruleId, title, onClose }: { ruleId?: string; title: strin
               <div className="border border-edge rounded font-mono text-[11px]">
                 {res.hits.map((h) => (
                   <div key={`${h.id}-${h.at}`} className="px-2 py-1 border-b border-edge/50">
-                    <div className="text-dim">{dt(h.at)} · {h.host} · account {h.user ?? "—"} · from {h.sourceIp ?? "—"}{h.eventId ? ` · event ${h.eventId}` : ""}</div>
+                    <div className="text-dim">{dt(h.at)} · {h.host} · account {h.user ? <Pivot kind="account" value={h.user} /> : "—"} · from {h.sourceIp ? <Pivot kind="ip" value={h.sourceIp} /> : "—"}{h.eventId ? ` · event ${h.eventId}` : ""}</div>
                     <div className="break-all">{h.excerpt}</div>
                   </div>
                 ))}

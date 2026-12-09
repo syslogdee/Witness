@@ -6,10 +6,11 @@ import { useSyncExternalStore } from "react";
 
 export type Theme = "dark" | "light" | "system";
 export type Zone = "local" | "utc";
-export interface Prefs { theme: Theme; zone: Zone; }
+export type Density = "compact" | "roomy";
+export interface Prefs { theme: Theme; zone: Zone; density: Density; }
 
 const KEY = "witness.prefs";
-const DEFAULTS: Prefs = { theme: "dark", zone: "local" };
+const DEFAULTS: Prefs = { theme: "dark", zone: "local", density: "compact" };
 
 function read<T>(key: string, fallback: T): T {
   try {
@@ -45,6 +46,7 @@ const media = typeof window !== "undefined" && window.matchMedia ? window.matchM
 export function applyTheme() {
   const light = prefs.theme === "light" || (prefs.theme === "system" && !!media?.matches);
   document.documentElement.dataset.theme = light ? "light" : "dark";
+  document.documentElement.dataset.density = prefs.density;
 }
 media?.addEventListener?.("change", () => { if (prefs.theme === "system") applyTheme(); });
 
