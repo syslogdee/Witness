@@ -4,6 +4,23 @@ import type { Report } from "../api/types";
 import { StateSlot } from "../components/StateSlot";
 import { dt } from "../state/prefs";
 
+/**
+ * The saved report is never changed (its SHA-256 is on record), so a packet made before its sign-off has
+ * blank "Reviewed by" and "Date reviewed" lines. On screen only, those are filled from the sign-off record.
+ */
+function withReview(html: string, r: Report): string {
+  if (!r.review) return html;
+  const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const mark = ' <span style="color:#6b7280">(from the sign-off record)</span>';
+  const fill = (label: string, value: string) => {
+    html = html.replace(new RegExp(`(<th[^>]*>${label}</th><td>)(</td>)`), `$1${esc(value)}${mark}$2`);
+  };
+  fill("Reviewed by", r.review.reviewedBy);
+  fill("Date reviewed", dt(r.review.reviewedAt));
+  if (r.review.note) fill("Actions taken", r.review.note);
+  return html;
+}
+
 const FIELDS = "job periodStart periodEnd status finishedAt sha256 emailed error summary files { name bytes } review { reviewedAt reviewedBy note }";
 
 export function Reports() {
@@ -47,7 +64,7 @@ export function Reports() {
   async function view(r: Report, name: string) {
     try {
       const b = await fetchFile(`/files/reports/${r.job}/${encodeURIComponent(name)}`);
-      setHtml(await b.text());
+      setHtml(withReview(await b.text(), r));
       setViewing(name);
     } catch (e) {
       setFileError(e instanceof Error ? e.message : "Could not open the report");

@@ -1,15 +1,16 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { gql } from "../api/client";
-import { ago, ALERT_FIELDS, type Overview as OverviewData, type Run } from "../api/types";
+import { ago, ALERT_FIELDS, SENDER_FIELDS, senderNote, type Overview as OverviewData, type Run } from "../api/types";
 import { StateSlot } from "../components/StateSlot";
 import type { Screen } from "../App";
 import { ALERT_SEV } from "./Alerts";
 import { tm } from "../state/prefs";
 
 const Q = `{ overview {
-  machine at messagesLast5Min messagesLastHour messagesLast24h silentSenders openAlerts openHighAlerts unsignedWeekly
+  machine at messagesLast5Min messagesLastHour messagesLast24h sendersActive overdueSenders stoppedSenders openAlerts openHighAlerts unsignedWeekly
+  hourly hourlyFrom
+  overdue { ${SENDER_FIELDS} }
   health { checkedAt healthy problems known }
-  senders { address hostname lastSeen lastHour last24h }
   recentAlerts { ${ALERT_FIELDS} }
   lastBackup { kind name startedAt finishedAt status error }
   lastRestoreTest { kind name startedAt finishedAt status error }
@@ -24,7 +25,6 @@ const TONE: Record<Tone, string> = { ok: "bg-ok", warn: "bg-warn", bad: "bg-dang
 export function Overview({ onNavigate }: { onNavigate: (s: Screen) => void }) {
   const [d, setD] = useState<OverviewData | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [showAll, setShowAll] = useState(false);
 
   async function load() {
     try {
@@ -47,8 +47,7 @@ export function Overview({ onNavigate }: { onNavigate: (s: Screen) => void }) {
   const restoreAge = d.lastRestoreTest ? (Date.now() - new Date(d.lastRestoreTest.startedAt).getTime()) / 86400000 : null;
   const runTone = (r: Run | null, age: number | null, okDays: number): Tone =>
     !r ? "warn" : r.status === "failed" ? "bad" : r.status !== "done" ? "warn" : age !== null && age > okDays ? "warn" : "ok";
-  const senders = [...d.senders].sort((a, b) => (a.lastHour === 0 ? 0 : 1) - (b.lastHour === 0 ? 0 : 1) || b.last24h - a.last24h);
-  const shown = showAll ? senders : senders.slice(0, 15);
+  const hourLabels = d.hourly.map((_, i) => tm(new Date(new Date(d.hourlyFrom).getTime() + i * 3600000).toISOString()).slice(0, 5));
   const cut = d.cutover;
 
   return (
@@ -74,9 +73,12 @@ export function Overview({ onNavigate }: { onNavigate: (s: Screen) => void }) {
           {d.messagesLast5Min === 0 && <div className="text-danger mt-1">Nothing received for 5 minutes.</div>}
         </Card>
 
-        <Card title="Senders" tone={d.silentSenders > 0 ? "warn" : "ok"}>
-          <Big>{d.senders.length} <span className="text-[12px] text-dim font-normal">sent in the last 24 h</span></Big>
-          {d.silentSenders > 0 ? <div className="text-warn">{d.silentSenders} silent for the last hour</div> : <Dim>all sent in the last hour</Dim>}
+        <Card title="Senders" tone={d.overdueSenders > 0 ? "warn" : "ok"} onClick={() => onNavigate("senders")}>
+          <Big>{d.sendersActive} <span className="text-[12px] text-dim font-normal">sent in the last 24 h</span></Big>
+          {d.overdueSenders > 0
+            ? <div className="text-warn">{d.overdueSenders} overdue (silent longer than usual for them)</div>
+            : <Dim>none overdue</Dim>}
+          {d.stoppedSenders > 0 && <Dim>{d.stoppedSenders} stopped more than 7 days ago</Dim>}
         </Card>
 
         <Card title="Alerts" tone={d.openHighAlerts > 0 ? "bad" : d.openAlerts > 0 ? "warn" : "ok"} onClick={() => onNavigate("alerts")}>
@@ -118,35 +120,50 @@ export function Overview({ onNavigate }: { onNavigate: (s: Screen) => void }) {
         </Card>
       </div>
 
-      <div className="card mt-4">
-        <div className="flex items-center px-3 h-10 border-b border-edge">
-          <span className="font-semibold">Senders, last 24 hours</span>
-          <span className="text-dim text-[12px] ml-2">silent ones first</span>
-          <span className="flex-1" />
-          {senders.length > 15 && <button className="tab" onClick={() => setShowAll(!showAll)}>{showAll ? "Show fewer" : `Show all ${senders.length}`}</button>}
+      <div className="grid gap-3 mt-4 lg:grid-cols-[2fr_1fr]">
+        <div className="card p-3">
+          <div className="flex items-baseline gap-2 mb-2">
+            <span className="font-semibold">Messages per hour</span>
+            <span className="text-dim text-[12px]">last 48 hours, all senders</span>
+          </div>
+          <Chart values={d.hourly} labels={hourLabels} />
+          <div className="flex justify-between text-dim text-[11px] mt-1"><span>48 h ago</span><span>24 h ago</span><span>now</span></div>
         </div>
-        <table className="w-full text-[12px] border-collapse">
-          <thead className="text-dim">
-            <tr className="text-left">
-              <th className="px-3 py-1.5 font-normal">address</th>
-              <th className="px-3 py-1.5 font-normal">hostname</th>
-              <th className="px-3 py-1.5 font-normal">last message</th>
-              <th className="px-3 py-1.5 font-normal text-right">last hour</th>
-              <th className="px-3 py-1.5 font-normal text-right">24 h</th>
-            </tr>
-          </thead>
-          <tbody className="font-mono">
-            {shown.map((s) => (
-              <tr key={s.address} className="border-t border-edge/60">
-                <td className="px-3 py-1">{s.lastHour === 0 && <span className="inline-block w-2 h-2 rounded-full bg-warn mr-2" title="silent for the last hour" />}{s.address}</td>
-                <td className="px-3 py-1">{s.hostname ?? ""}</td>
-                <td className={`px-3 py-1 ${s.lastHour === 0 ? "text-warn" : "text-dim"}`}>{ago(s.lastSeen)}</td>
-                <td className="px-3 py-1 text-right">{s.lastHour.toLocaleString()}</td>
-                <td className="px-3 py-1 text-right">{s.last24h.toLocaleString()}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="card">
+          <div className="flex items-center px-3 h-10 border-b border-edge">
+            <span className="font-semibold">Overdue senders</span>
+            <span className="flex-1" />
+            <button className="tab" onClick={() => onNavigate("senders")}>All senders</button>
+          </div>
+          {d.overdue.length === 0 ? <div className="p-4 text-dim text-[12px]">Every sender is sending as usual.</div> : (
+            <div className="text-[12px]">
+              {d.overdue.map((s) => (
+                <div key={s.address} className="px-3 py-1.5 border-b border-edge/60">
+                  <div className="flex gap-2"><span className="font-semibold truncate">{s.name}</span><span className="font-mono text-dim">{s.address}</span></div>
+                  <div className="text-warn">{senderNote(s)}</div>
+                </div>
+              ))}
+              {d.overdueSenders > d.overdue.length && <div className="px-3 py-1.5 text-dim">and {d.overdueSenders - d.overdue.length} more</div>}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The 48-hour chart: full width, a faint line at the busiest hour, exact counts on hover. */
+function Chart({ values, labels }: { values: number[]; labels: string[] }) {
+  const max = Math.max(...values, 0);
+  return (
+    <div>
+      <div className="text-dim text-[11px] mb-1">busiest hour {max.toLocaleString()}</div>
+      <div className="flex items-end gap-[2px] h-24 border-b border-edge" role="img" aria-label={`Messages per hour, busiest ${max}`}>
+        {values.map((v, i) => (
+          <div key={i} className="flex-1 min-w-0 h-full flex items-end" title={`${labels[i]}  ${v.toLocaleString()} messages`}>
+            <div className={`w-full rounded-t-sm ${v === 0 ? "bg-edge" : "bg-accent"}`} style={{ height: v === 0 ? "1px" : `${Math.max(3, (v / max) * 100)}%` }} />
+          </div>
+        ))}
       </div>
     </div>
   );

@@ -48,14 +48,14 @@ export interface Alert {
 }
 export const ALERT_FIELDS = "id raisedAt ruleId title severity host account source firstAt lastAt count detail example nist acknowledgedAt acknowledgedBy ackNote";
 
-export interface Sender { address: string; hostname: string | null; lastSeen: string; lastHour: number; last24h: number; }
 export interface Run { kind: string; name: string; startedAt: string; finishedAt: string | null; status: string; error: string | null; }
 export interface ReportBrief { job: string; periodStart: string; status: string; finishedAt: string | null; }
 export interface Overview {
   machine: string; at: string;
   health: { checkedAt: string | null; healthy: boolean; problems: string[]; known: boolean };
   messagesLast5Min: number; messagesLastHour: number; messagesLast24h: number;
-  senders: Sender[]; silentSenders: number; openAlerts: number; openHighAlerts: number; recentAlerts: Alert[];
+  sendersActive: number; overdueSenders: number; stoppedSenders: number; overdue: SenderSummary[];
+  hourly: number[]; hourlyFrom: string; openAlerts: number; openHighAlerts: number; recentAlerts: Alert[];
   lastBackup: Run | null; lastRestoreTest: Run | null; lastDaily: ReportBrief | null; lastWeekly: ReportBrief | null;
   unsignedWeekly: number; cutover: { matchingDays: number; needed: number; lastDay: string | null; lastVerdict: string | null } | null;
 }
@@ -77,8 +77,19 @@ export function ago(iso: string | null | undefined): string {
 export const MESSAGE_FIELDS = "id receivedAt sourceIp hostname facility severity appName eventId message";
 
 export interface SenderSummary {
-  address: string; name: string; hostnames: string[]; lastSeen: string; lastHour: number; last24h: number;
-  total: number; daily: number[]; days: string[]; silent: boolean;
+  address: string; name: string; alias: string | null; hostnames: string[]; lastSeen: string; lastHour: number; last24h: number;
+  total: number; daily: number[]; days: string[]; status: "ok" | "overdue" | "stopped"; usualGapHours: number; silentHours: number;
+}
+export const SENDER_FIELDS = "address name alias hostnames lastSeen lastHour last24h total daily days status usualGapHours silentHours";
+/** "2 h", "3 d" */
+export function hoursText(h: number): string {
+  return h < 48 ? `${Math.max(1, Math.round(h))} h` : `${Math.round(h / 24)} d`;
+}
+/** Why a sender is flagged, in words. */
+export function senderNote(s: SenderSummary): string {
+  if (s.status === "stopped") return `nothing for ${hoursText(s.silentHours)}`;
+  if (s.status === "overdue") return `silent ${hoursText(s.silentHours)}; normally sends at least every ${hoursText(s.usualGapHours)}`;
+  return s.usualGapHours > 0 ? `sends at least every ${hoursText(s.usualGapHours)}` : "too few messages to know its habit";
 }
 export interface SenderDetail {
   address: string; name: string; hourly: number[]; hourlyFrom: string;

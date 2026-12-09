@@ -1,3 +1,4 @@
+using HotChocolate;
 using HotChocolate.Authorization;
 using HotChocolate.Subscriptions;
 using Microsoft.AspNetCore.Http;
@@ -121,8 +122,8 @@ public sealed class Mutation
     {
         var r = role switch
         {
-            UserRoleInput.admin => UserRole.Admin,
-            UserRoleInput.operatorrole => UserRole.Operator,
+            UserRoleInput.Admin => UserRole.Admin,
+            UserRoleInput.Operator => UserRole.Operator,
             _ => UserRole.Viewer,
         };
         var existed = users.Find(username) is not null;
@@ -135,9 +136,59 @@ public sealed class Mutation
         return UserDto.From(users.Find(username)!);
     }
 
+    /// <summary>Changes a role and/or enables or disables an account, keeping its password.</summary>
+    [Authorize(Scopes.UsersWrite)]
+    public UserDto SetUser([Service] UserStore users, [Service] SystemEventWriter sys, [Service] IHttpContextAccessor http,
+        string username, UserRoleInput? role = null, bool? enabled = null)
+    {
+        UserRole? r = role switch
+        {
+            null => null,
+            UserRoleInput.Admin => UserRole.Admin,
+            UserRoleInput.Operator => UserRole.Operator,
+            _ => UserRole.Viewer,
+        };
+        if (users.Update(username, r, enabled) is { } why)
+        {
+            throw new GraphQLException(char.ToUpperInvariant(why[0]) + why[1..] + ".");
+        }
+        var u = users.Find(username)!;
+        sys.Write("user", "updated", Actor.From(http), 6, username, new { role = u.Role.ToString(), enabled = u.Enabled });
+        return UserDto.From(u);
+    }
+
+    /// <summary>Any signed-in user changes their own password (the current one is checked).</summary>
+    [Authorize]
+    public bool ChangeMyPassword([Service] UserStore users, [Service] SystemEventWriter sys, [Service] IHttpContextAccessor http,
+        [Service] LoginThrottle throttle, string currentPassword, string newPassword)
+    {
+        var me = Actor.From(http);
+        var ip = http.HttpContext?.Connection.RemoteIpAddress?.ToString();
+        var check = throttle.Check(me, ip);
+        if (!check.Allowed)
+        {
+            throw new GraphQLException("Too many wrong passwords. Try again later.");
+        }
+        if (users.ChangePassword(me, currentPassword, newPassword) is { } why)
+        {
+            if (why.StartsWith("the current", StringComparison.Ordinal))
+            {
+                throttle.RecordFailure(me, ip);
+                sys.Write("auth", "password_change_failed", me, 4, me, new { ip });
+            }
+            throw new GraphQLException(char.ToUpperInvariant(why[0]) + why[1..] + ".");
+        }
+        sys.Write("user", "password_changed", me, 6, me);
+        return true;
+    }
+
     [Authorize(Scopes.UsersWrite)]
     public bool DeleteUser([Service] UserStore users, [Service] SystemEventWriter sys, [Service] IHttpContextAccessor http, string username)
     {
+        if (users.IsLastAdmin(username))
+        {
+            throw new GraphQLException("This is the only enabled Admin: make another Admin first.");
+        }
         var ok = users.Delete(username);
         if (ok)
         {
@@ -245,10 +296,9 @@ public sealed class RouteActionInput
 
 public enum UserRoleInput
 {
-    viewer,
-    // "operator" is a C# keyword, so the GraphQL enum value is spelled out.
-    operatorrole,
-    admin,
+    Viewer,
+    Operator,
+    Admin,
 }
 
 public sealed record UserDto(string Username, string Role, bool Enabled)

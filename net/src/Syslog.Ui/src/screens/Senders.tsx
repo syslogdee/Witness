@@ -1,30 +1,33 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { gql } from "../api/client";
-import { ago, SEVERITY_LABELS, type SenderDetail, type SenderSummary } from "../api/types";
+import { ago, SENDER_FIELDS, senderNote, SEVERITY_LABELS, type SenderDetail, type SenderSummary } from "../api/types";
+import { canAct } from "../api/client";
+import { useAliases } from "../state/Aliases";
 import { Bars } from "../components/Bars";
 import { StateSlot } from "../components/StateSlot";
 import { dt, loadFilters, saveFilters, tm } from "../state/prefs";
 
 const RANGES = [1, 7, 14, 30];
+const DOT: Record<string, string> = { ok: "bg-ok", overdue: "bg-warn", stopped: "bg-edge" };
 
 export function Senders({ onSearch }: { onSearch: (sourceIp: string) => void }) {
-  const saved = loadFilters("senders", { days: 7, text: "", silentOnly: false });
+  const saved = loadFilters("senders", { days: 7, text: "", overdueOnly: false });
   const [days, setDays] = useState(saved.days);
   const [text, setText] = useState(saved.text);
-  const [silentOnly, setSilentOnly] = useState(saved.silentOnly);
+  const [overdueOnly, setOverdueOnly] = useState(!!saved.overdueOnly);
   const [rows, setRows] = useState<SenderSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<SenderSummary | null>(null);
 
-  useEffect(() => saveFilters("senders", { days, text, silentOnly }), [days, text, silentOnly]);
+  useEffect(() => saveFilters("senders", { days, text, overdueOnly }), [days, text, overdueOnly]);
 
   async function load() {
     setLoading(true);
     setError(null);
     try {
       const d = await gql<{ senders: SenderSummary[] }>(
-        `query($d:Int!){ senders(days:$d){ address name hostnames lastSeen lastHour last24h total daily days silent } }`, { d: days });
+        `query($d:Int!){ senders(days:$d){ ${SENDER_FIELDS} } }`, { d: days });
       setRows(d.senders);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load senders");
@@ -36,10 +39,11 @@ export function Senders({ onSearch }: { onSearch: (sourceIp: string) => void }) 
 
   const shown = useMemo(() => {
     const t = text.trim().toLowerCase();
-    return rows.filter((r) => (!silentOnly || r.silent) &&
+    return rows.filter((r) => (!overdueOnly || r.status === "overdue") &&
       (!t || r.address.includes(t) || r.name.toLowerCase().includes(t) || r.hostnames.some((h) => h.toLowerCase().includes(t))));
-  }, [rows, text, silentOnly]);
-  const silent = rows.filter((r) => r.silent).length;
+  }, [rows, text, overdueOnly]);
+  const overdue = rows.filter((r) => r.status === "overdue").length;
+  const stopped = rows.filter((r) => r.status === "stopped").length;
 
   return (
     <div className="h-full flex flex-col">
@@ -52,10 +56,11 @@ export function Senders({ onSearch }: { onSearch: (sourceIp: string) => void }) 
         <input className="input w-56" placeholder="Name, address or hostname" value={text} onChange={(e) => setText(e.target.value)}
           aria-label="Filter senders" data-shortcut="filter" />
         <label className="flex items-center gap-1.5 text-[12px] text-dim">
-          <input type="checkbox" checked={silentOnly} onChange={(e) => setSilentOnly(e.target.checked)} /> Silent for the last hour only
+          <input type="checkbox" checked={overdueOnly} onChange={(e) => setOverdueOnly(e.target.checked)} /> Overdue only
         </label>
         <span className="flex-1" />
-        <span className="text-[12px] text-dim">{rows.length} senders{silent ? `, ${silent} silent for the last hour` : ""}</span>
+        <span className="text-[12px] text-dim" title="Overdue: silent for more than three times its longest usual gap (and at least 2 hours). Stopped: nothing for 7 days.">
+          {rows.length} senders{overdue ? `, ${overdue} overdue` : ""}{stopped ? `, ${stopped} stopped` : ""}</span>
         <button className="btn" onClick={() => void load()}>Refresh</button>
       </div>
 
@@ -77,14 +82,16 @@ export function Senders({ onSearch }: { onSearch: (sourceIp: string) => void }) 
             </thead>
             <tbody>
               {shown.map((r) => (
-                <tr key={r.address} className="border-t border-edge/60 hover:bg-panel2 cursor-pointer" onClick={() => setSel(r)}>
+                <tr key={r.address} className={`border-t border-edge/60 hover:bg-panel2 cursor-pointer ${r.status === "stopped" ? "opacity-60" : ""}`} onClick={() => setSel(r)} title={senderNote(r)}>
                   <td className="px-3 py-1">
-                    <span className={`inline-block w-2 h-2 rounded-full mr-2 ${r.silent ? "bg-warn" : "bg-ok"}`} title={r.silent ? "silent for the last hour" : "sending"} />
+                    <span className={`inline-block w-2 h-2 rounded-full mr-2 ${DOT[r.status]}`} />
                     {r.name}
                   </td>
                   <td className="px-3 py-1 font-mono">{r.address}</td>
                   <td className="px-3 py-1 font-mono text-dim truncate max-w-[260px] hidden xl:table-cell">{r.hostnames.join(", ")}</td>
-                  <td className={`px-3 py-1 whitespace-nowrap ${r.silent ? "text-warn" : "text-dim"}`} title={dt(r.lastSeen)}>{ago(r.lastSeen)}</td>
+                  <td className={`px-3 py-1 whitespace-nowrap ${r.status === "overdue" ? "text-warn" : "text-dim"}`} title={dt(r.lastSeen)}>
+                    {ago(r.lastSeen)}{r.status !== "ok" && <span> · {r.status}</span>}
+                  </td>
                   <td className="px-3 py-1 text-right font-mono">{r.lastHour.toLocaleString()}</td>
                   <td className="px-3 py-1 text-right font-mono">{r.last24h.toLocaleString()}</td>
                   <td className="px-3 py-1 text-right font-mono">{r.total.toLocaleString()}</td>
@@ -95,12 +102,25 @@ export function Senders({ onSearch }: { onSearch: (sourceIp: string) => void }) 
           </table>
         </div>
       </StateSlot>
-      {sel && <Detail s={sel} onClose={() => setSel(null)} onSearch={onSearch} />}
+      {sel && <Detail s={sel} onClose={() => setSel(null)} onSearch={onSearch} onRenamed={() => { setSel(null); void load(); }} />}
     </div>
   );
 }
 
-function Detail({ s, onClose, onSearch }: { s: SenderSummary; onClose: () => void; onSearch: (ip: string) => void }) {
+function Detail({ s, onClose, onSearch, onRenamed }: { s: SenderSummary; onClose: () => void; onSearch: (ip: string) => void; onRenamed: () => void }) {
+  const aliases = useAliases();
+  const [name, setName] = useState(s.alias ?? "");
+  const [nameErr, setNameErr] = useState<string | null>(null);
+  async function rename() {
+    setNameErr(null);
+    try {
+      await gql(`mutation($a:String!,$n:String){ setHostAlias(address:$a, name:$n) }`, { a: s.address, n: name.trim() });
+      aliases.reload();
+      onRenamed();
+    } catch (e) {
+      setNameErr(e instanceof Error ? e.message : "Could not save the name");
+    }
+  }
   const [d, setD] = useState<SenderDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const close = useRef(onClose);
@@ -124,7 +144,19 @@ function Detail({ s, onClose, onSearch }: { s: SenderSummary; onClose: () => voi
           <div className="flex gap-2">
             <button className="btn btn-primary" onClick={() => onSearch(s.address)}>Search this sender's messages</button>
           </div>
+          {canAct() && (
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="text-dim w-[112px] shrink-0">Name</span>
+                <input className="input flex-1" value={name} onChange={(e) => setName(e.target.value)} placeholder={s.hostnames[0] ?? "a name for this address"} aria-label="Sender name" />
+                <button className="btn" disabled={name.trim() === (s.alias ?? "")} onClick={() => void rename()}>{name.trim() || !s.alias ? "Save name" : "Remove name"}</button>
+              </div>
+              <div className="text-dim mt-1 ml-[120px]">Used from now on in the console, reports, alerts and the per-host log folder. Leave empty to use the hostname in its messages.</div>
+              {nameErr && <div className="text-danger mt-1 ml-[120px]">{nameErr}</div>}
+            </div>
+          )}
           <div className="grid grid-cols-[120px_1fr] gap-y-1">
+            <span className="text-dim">Status</span><span className={s.status === "overdue" ? "text-warn" : ""}>{s.status === "ok" ? "sending" : s.status}: {senderNote(s)}</span>
             <span className="text-dim">Last message</span><span>{dt(s.lastSeen)} ({ago(s.lastSeen)})</span>
             <span className="text-dim">Hostnames</span><span className="font-mono break-all">{s.hostnames.join(", ") || "—"}</span>
             <span className="text-dim">Last hour / 24 h</span><span className="font-mono">{s.lastHour.toLocaleString()} / {s.last24h.toLocaleString()}</span>

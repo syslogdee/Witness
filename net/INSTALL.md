@@ -1,13 +1,13 @@
 # Witness: installing beside the production server
 
-Release 0.10.0. The new server runs on the SAME machine as the current
+Release 0.11.0. The new server runs on the SAME machine as the current
 (production) syslog server until cutover, on its own ports, so the two never
 compete: the current server keeps UDP 514; the new one uses UDP 5514 and
 TCP 5468. Everything is one program, `SyslogServer.exe`, plus PostgreSQL.
 
 ## Upgrading (the production server today): one command
 
-0.10.0 brings everything since 0.3.1: the web console (an overview page, alerts
+0.11.0 brings everything since 0.3.1: the web console (an overview page, alerts
 with desktop notifications, reports with sign-off, search, senders, the
 watchlist with a rule tester, live messages, rules, users, settings, system log,
 over https), real-time alerts (e-mail within seconds, and
@@ -16,14 +16,14 @@ copy-ready logbook entry and one logbook line per incident), failed-login bursts
 lockouts and correlations, review sign-off, backups with a weekly restore test,
 health alerts, host names, and per-host daily log files. Collection is unchanged.
 
-1. Right-click `witness_0.10.0.zip`, Extract All, and type `C:\` as the
-   destination. That gives `C:\witness_0.10.0\SyslogServer.exe`.
+1. Right-click `witness_0.11.0.zip`, Extract All, and type `C:\` as the
+   destination. That gives `C:\witness_0.11.0\SyslogServer.exe`.
 2. PowerShell **as administrator**:
 
-       cd C:\witness_0.10.0
+       cd C:\witness_0.11.0
        .\SyslogServer.exe upgrade
 
-   (Afterwards `C:\witness_0.10.0` can be deleted; the program runs from `C:\SyslogV2`.)
+   (Afterwards `C:\witness_0.11.0` can be deleted; the program runs from `C:\SyslogV2`.)
 
 It does every step and prints one line per step:
 - finds the installed Witness (from the service), checks the new settings;
@@ -93,14 +93,17 @@ certificate from your own CA in `Api:CertificateThumbprint`).
 
 In the console:
 - **Overview** (opens first): health, messages in the last 5 minutes and hour,
-  senders (silent ones first), open alerts, the last backup and restore test,
-  the last reports and how many weekly packets wait for sign-off, and the
-  cutover count (matching days in a row, out of 30). It refreshes every minute.
+  senders and how many are overdue, open alerts, the last backup and restore
+  test, the last reports and how many weekly packets wait for sign-off, the
+  cutover count (matching days in a row, out of 30), a chart of messages per
+  hour for the last 48 hours, and the overdue senders. It refreshes every minute.
 - **Alerts**: open and past alerts, with what happened, an example message and
   the NIST controls. Operators and admins acknowledge one or several, with a
   note; the acknowledgement is in the audit log. "Turn on desktop notifications"
   makes the browser show new alerts while the console is open in a tab (the
-  console checks every 20 seconds). The Alerts tab shows the open count.
+  console checks every 20 seconds). The Alerts tab shows the open count. An
+  alert's "Show the messages in Search" opens Search on that host, account and
+  time; the list filters by severity and by words.
 - **Reports**: the weekly packets and daily reports. The report opens on the
   page; the CSV files download. Operators and admins sign off a weekly packet
   here, with a note: the same record as `review sign`, under their console name.
@@ -109,11 +112,17 @@ In the console:
   event 4625 but not record number 94625. "Load older" pages back; "Export CSV"
   saves what is loaded; a message's "Show what this sender sent around it"
   lists the 20 messages before and after from the same address.
-- **Senders**: every address that sent in the last 24 hours to 30 days, with
-  its name (from `Hosts:Aliases`, then the messages), the hostnames in its
-  messages, when it last sent, and a bar per day. Silent ones (nothing in the
-  last hour) come first. A sender's page shows the last 48 hours by hour, its
-  severities, programs and event IDs, and "Search this sender's messages".
+- **Senders**: every address that sent in the last 7 to 30 days, with its name,
+  the hostnames in its messages, when it last sent, and a bar per day. Each
+  sender is judged by its own habit: it is **overdue** when it has been silent
+  for more than three times its longest usual gap (and at least 2 hours), so a
+  switch that logs twice a day is not flagged after a quiet hour; it is
+  **stopped** after 7 days of nothing. Overdue senders come first. A sender's
+  page shows the last 48 hours by hour, its severities, programs and event IDs,
+  and "Search this sender's messages". Operators and admins can give a sender a
+  **name** there: it is used from then on in the console, reports, alerts and
+  the per-host log folder, is kept in `D:\SyslogV2\host-aliases.json` (laid
+  over `Hosts:Aliases` from appsettings.json), and is recorded in the system log.
 - **Watchlist**: the rules and correlations in `watchlist.json`, with what each
   matches, its threshold, NIST controls and sources. "Test a message": paste a
   syslog line, or a message from Search with its event ID, to see which rules
@@ -123,11 +132,19 @@ In the console:
   how often it would have matched. Nothing is changed: rules are edited in
   `watchlist.json` on the server. If that file has a mistake, live alerts keep
   using the last good version and the page shows the mistake.
-- **Live**: new messages as they arrive, with filters.
+- **Live**: new messages as they arrive, with filters. Live and Search show a
+  sender's name when it has one; a message's panel has the full text, "Copy",
+  what the sender sent around it, and "Search this sender".
+- Every page has its own address (for example `https://<server>:8443/#/alerts`),
+  so the browser's back button and bookmarks work, and signing in again after a
+  reload returns to the same page.
 - **Rules** (routing rules, and Import Kiwi backup),
 **System log** (sign-ins, rule and user changes), **Users** (Admin, Operator,
-Viewer accounts), **Settings** (this browser's theme, light or dark, and whether
-times show in local time or UTC; the session; keyboard shortcuts; and, for
+Viewer accounts; an account can be disabled or given another role without
+changing its password, and the last enabled Admin cannot be disabled, demoted
+or deleted), **Settings** (this browser's theme, light or dark, and whether
+times show in local time or UTC; the session; "Change my password", for every
+user; keyboard shortcuts; and, for
 admins, every setting in effect with passwords and secrets shown only as set or
 not, and when the console certificate expires). Errors and warnings are tinted
 in message lists; filters are remembered per browser; press `?` for keyboard
@@ -257,8 +274,8 @@ and in `pg_hba.conf` keep only the `127.0.0.1/32` and `::1/128` lines
 (This section is for a first installation only. To upgrade an installed Witness,
 do not copy files: use the upgrade command at the top of this file.)
 
-Unzip `witness_0.10.0.zip` anywhere. It contains one folder,
-`witness_0.10.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
+Unzip `witness_0.11.0.zip` anywhere. It contains one folder,
+`witness_0.11.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
 so that you have `C:\SyslogV2\SyslogServer.exe` (not one folder deeper).
 
 Upgrading from 0.3.0: copy the new files over the old ones, but keep your
@@ -399,6 +416,7 @@ senders. Detailed steps will come with the cutover release.
 | Daily reports and weekly audit packets (kept 730 days) | `D:\SyslogV2\reports` |
 | Per-host daily log files and their SHA-256 manifests | `D:\SyslogV2\hostlogs` |
 | Web console: users, token signing key, sign-in state, certificate | `D:\SyslogV2\users.json`, `api-signing.key`, `login-throttle.json`, `console.pfx` and `console.cer` |
+| Sender names set in the console | `D:\SyslogV2\host-aliases.json` |
 | Alerts for Witness Notifier (updated every 10 s) | `D:\SyslogV2\alerts.json` |
 | Health (current problems, updated every minute) | `D:\SyslogV2\health.json` |
 | Backups: base backups, WAL archive, restore test | `Backup:Directory` (default `D:\WitnessBackup`): `base`, `wal`, `restore-test` |

@@ -1,11 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { subscribeMessages } from "../api/client";
 import { rowTint, SEVERITY_CLASS, SEVERITY_LABELS, type Message } from "../api/types";
+import { MessageDetail } from "../components/MessageDetail";
 import { StateSlot } from "../components/StateSlot";
+import { useAliases } from "../state/Aliases";
 import { fetchRecent, useFeed } from "../state/Feed";
-import { dt, loadFilters, saveFilters, tm } from "../state/prefs";
+import { loadFilters, saveFilters, tm } from "../state/prefs";
 
-export function Live() {
+export function Live({ onSearchSender }: { onSearchSender: (ip: string) => void }) {
+  const { nameOf } = useAliases();
   const { messages, setMessages, paused, setPaused } = useFeed();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -22,7 +25,7 @@ export function Live() {
     setLoading(true);
     setError(null);
     try {
-      const rows = await fetchRecent(hostFilter || undefined, minSev === "" ? undefined : minSev);
+      const rows = await fetchRecent(undefined, minSev === "" ? undefined : minSev);
       setMessages(rows);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load messages");
@@ -52,11 +55,11 @@ export function Live() {
 
   const visible = useMemo(() => {
     return messages.filter((m) => {
-      if (hostFilter && !(m.hostname ?? "").toLowerCase().includes(hostFilter.toLowerCase())) return false;
+      if (hostFilter && !`${m.hostname ?? ""} ${nameOf(m.sourceIp, m.hostname)} ${m.sourceIp ?? ""}`.toLowerCase().includes(hostFilter.toLowerCase())) return false;
       if (minSev !== "" && m.severity !== null && m.severity > (minSev as number)) return false;
       return true;
     });
-  }, [messages, hostFilter, minSev]);
+  }, [messages, hostFilter, minSev, nameOf]);
 
   return (
     <div className="h-full flex flex-col">
@@ -66,8 +69,8 @@ export function Live() {
         </button>
         <button className="btn" onClick={() => { setMessages([]); setUnseen(0); }}>Clear</button>
         <input
-          className="input w-40"
-          placeholder="host…"
+          className="input w-56"
+          placeholder="name, hostname or address…"
           data-shortcut="filter"
           aria-label="Host filter"
           value={hostFilter}
@@ -112,7 +115,7 @@ export function Live() {
                   onClick={() => setSelected(m)}
                 >
                   <td className="px-3 py-1 whitespace-nowrap text-dim">{fmtTime(m.receivedAt)}</td>
-                  <td className="px-3 py-1 whitespace-nowrap">{m.hostname ?? "—"}</td>
+                  <td className="px-3 py-1 whitespace-nowrap">{nameOf(m.sourceIp, m.hostname)}</td>
                   <td className="px-3 py-1 whitespace-nowrap">
                     {m.severity !== null && (
                       <span className={`sev ${SEVERITY_CLASS[m.severity] ?? SEVERITY_CLASS[7]!}`}>
@@ -129,47 +132,7 @@ export function Live() {
         </div>
       </StateSlot>
 
-      {selected && <DetailDrawer m={selected} onClose={() => setSelected(null)} />}
-    </div>
-  );
-}
-
-function DetailDrawer({ m, onClose }: { m: Message; onClose: () => void }) {
-  useEffect(() => {
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [onClose]);
-  return (
-    <div className="fixed inset-0 z-20 flex justify-end" onClick={onClose}>
-      <div className="w-[480px] h-full bg-panel border-l border-edge overflow-auto" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-center justify-between px-4 h-12 border-b border-edge">
-          <span className="font-semibold">Message</span>
-          <button className="tab" onClick={onClose}>✕</button>
-        </div>
-        <div className="p-4 space-y-3 text-[12px]">
-          <Field label="Received" value={dt(m.receivedAt)} />
-          <Field label="Host" value={m.hostname ?? "—"} />
-          <Field label="Source IP" value={m.sourceIp ?? "—"} />
-          <Field label="Facility" value={m.facility !== null ? String(m.facility) : "—"} />
-          <Field label="Severity" value={m.severity !== null ? SEVERITY_LABELS[m.severity] ?? String(m.severity) : "—"} />
-          <Field label="App" value={m.appName ?? "—"} />
-          <Field label="Event ID" value={m.eventId !== null ? String(m.eventId) : "—"} />
-          <div>
-            <div className="text-dim mb-1">Message</div>
-            <pre className="whitespace-pre-wrap break-words bg-bg border border-edge rounded p-2">{m.message}</pre>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Field({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex gap-3">
-      <div className="w-24 text-dim shrink-0">{label}</div>
-      <div className="break-all">{value}</div>
+      {selected && <MessageDetail m={selected} onClose={() => setSelected(null)} onSearchSender={onSearchSender} />}
     </div>
   );
 }

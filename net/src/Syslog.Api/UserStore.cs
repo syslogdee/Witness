@@ -115,6 +115,63 @@ public sealed class UserStore
         }
     }
 
+    /// <summary>
+    /// Changes an account's role and/or whether it is enabled, keeping its password. Returns null on
+    /// success, or why not (unknown account, or the change would leave no enabled Admin).
+    /// </summary>
+    public string? Update(string username, UserRole? role, bool? enabled)
+    {
+        lock (_gate)
+        {
+            var u = _data.Users.FirstOrDefault(x => string.Equals(x.Username, username, StringComparison.OrdinalIgnoreCase));
+            if (u is null)
+            {
+                return "no such account";
+            }
+            var newRole = role ?? u.Role;
+            var newEnabled = enabled ?? u.Enabled;
+            if (u.IsAdmin && !(newRole == UserRole.Admin && newEnabled) && !_data.Users.Any(x => x != u && x.IsAdmin))
+            {
+                return "this is the only enabled Admin: make another Admin first";
+            }
+            u.Role = newRole;
+            u.Enabled = newEnabled;
+            Save();
+            return null;
+        }
+    }
+
+    /// <summary>Whether deleting this account would leave no enabled Admin.</summary>
+    public bool IsLastAdmin(string username)
+    {
+        lock (_gate)
+        {
+            var u = _data.Users.FirstOrDefault(x => string.Equals(x.Username, username, StringComparison.OrdinalIgnoreCase));
+            return u is not null && u.IsAdmin && !_data.Users.Any(x => x != u && x.IsAdmin);
+        }
+    }
+
+    /// <summary>Sets a new password after checking the current one. Returns null on success, or why not.</summary>
+    public string? ChangePassword(string username, string current, string next)
+    {
+        if (string.IsNullOrEmpty(next) || next.Length < 12)
+        {
+            return "the new password must be at least 12 characters";
+        }
+        if (!Verify(username, current, out _))
+        {
+            return "the current password is not right";
+        }
+        lock (_gate)
+        {
+            var u = _data.Users.First(x => string.Equals(x.Username, username, StringComparison.OrdinalIgnoreCase));
+            u.Salt = Convert.ToHexString(RandomNumberGenerator.GetBytes(SaltBytes));
+            u.Hash = Hash(next, u.Salt);
+            Save();
+            return null;
+        }
+    }
+
     public bool Delete(string username)
     {
         lock (_gate)

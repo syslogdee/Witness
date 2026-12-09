@@ -15,6 +15,8 @@ public sealed record ApiContext(string DataDirectory, string HealthFile, string 
 {
     public string WatchlistFile { get; init; } = Path.Combine(AppContext.BaseDirectory, "watchlist.json");
     public Syslog.Reports.HostSettings Hosts { get; init; } = new();
+    /// <summary>Where sender names set from the console are kept.</summary>
+    public string AliasFile { get; init; } = Path.Combine(DataDirectory, "host-aliases.json");
     public string Version { get; init; } = typeof(ApiContext).Assembly.GetName().Version?.ToString(3) ?? "";
     public string SettingsFile { get; init; } = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
     /// <summary>The settings in effect as JSON (masked again before they are shown).</summary>
@@ -27,7 +29,6 @@ public sealed record ApiContext(string DataDirectory, string HealthFile, string 
 }
 
 public sealed record HealthDto(DateTimeOffset? CheckedAt, bool Healthy, IReadOnlyList<string> Problems, bool Known);
-public sealed record SenderDto(string Address, string? Hostname, DateTimeOffset LastSeen, long LastHour, long Last24h);
 public sealed record RunDto(string Kind, string Name, DateTimeOffset StartedAt, DateTimeOffset? FinishedAt, string Status, string? Error);
 public sealed record ReportBriefDto(string Job, DateOnly PeriodStart, string Status, DateTimeOffset? FinishedAt);
 public sealed record CutoverDto(int MatchingDays, int Needed, string? LastDay, string? LastVerdict);
@@ -35,7 +36,8 @@ public sealed record AlertDto(long Id, DateTimeOffset RaisedAt, string RuleId, s
                               DateTimeOffset FirstAt, DateTimeOffset LastAt, long Count, string Detail, string? Example, string Nist,
                               DateTimeOffset? AcknowledgedAt, string? AcknowledgedBy, string? AckNote);
 public sealed record OverviewDto(string Machine, DateTimeOffset At, HealthDto Health, long MessagesLast5Min, long MessagesLastHour, long MessagesLast24h,
-                                 IReadOnlyList<SenderDto> Senders, int SilentSenders, int OpenAlerts, int OpenHighAlerts, IReadOnlyList<AlertDto> RecentAlerts,
+                                 int SendersActive, int OverdueSenders, int StoppedSenders, IReadOnlyList<SenderSummaryDto> Overdue,
+                                 IReadOnlyList<long> Hourly, DateTimeOffset HourlyFrom, int OpenAlerts, int OpenHighAlerts, IReadOnlyList<AlertDto> RecentAlerts,
                                  RunDto? LastBackup, RunDto? LastRestoreTest, ReportBriefDto? LastDaily, ReportBriefDto? LastWeekly, int UnsignedWeekly, CutoverDto? Cutover);
 public sealed record ReviewDto(DateTimeOffset ReviewedAt, string ReviewedBy, string Note);
 public sealed record ReportFileDto(string Name, long Bytes);
@@ -86,22 +88,19 @@ public sealed class ConsoleQueries
         var last5 = await Count("SELECT count(*) FROM syslog.messages WHERE received_at > now() - interval '5 minutes'").ConfigureAwait(false);
         var lastHour = await Count("SELECT count(*) FROM syslog.messages WHERE received_at > now() - interval '1 hour'").ConfigureAwait(false);
 
-        var senders = new List<SenderDto>();
-        await using (var cmd = new NpgsqlCommand("""
-            SELECT host(source_ip), max(hostname), max(received_at),
-                   count(*) FILTER (WHERE received_at > now() - interval '1 hour'), count(*)
-              FROM syslog.messages
-             WHERE received_at > now() - interval '24 hours' AND source_ip IS NOT NULL
-             GROUP BY source_ip ORDER BY 1
-            """, c) { CommandTimeout = 60 })
-        await using (var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false))
+        // Senders by their own habit (shared with the Senders page), and the last 48 hours in total.
+        var stats = await SenderData.GetAsync(cs, ctx, 7, ct).ConfigureAwait(false);
+        var hourly = new long[48];
+        foreach (var st in stats)
         {
-            while (await r.ReadAsync(ct).ConfigureAwait(false))
+            for (var i = 0; i < 48; i++)
             {
-                senders.Add(new SenderDto(r.GetString(0), r.IsDBNull(1) ? null : r.GetString(1), new DateTimeOffset(r.GetDateTime(2), TimeSpan.Zero),
-                                          r.GetInt64(3), r.GetInt64(4)));
+                hourly[i] += st.Hourly[st.Hourly.Length - 48 + i];
             }
         }
+        var hourlyFrom = stats.Count > 0 ? stats[0].HourlyFrom.AddHours(stats[0].Hourly.Length - 48)
+            : DateTimeOffset.FromUnixTimeSeconds((DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 3600 - 47) * 3600);
+        var overdue = stats.Where(x => x.Status == "overdue").OrderByDescending(x => x.SilentHours).ToList();
         var alerts = await AlertsCoreAsync(c, true, 5, null, ct).ConfigureAwait(false);
         var open = await SafeCount(c, "SELECT count(*) FROM syslog.alerts WHERE acknowledged_at IS NULL", ct).ConfigureAwait(false);
         var openHigh = await SafeCount(c, "SELECT count(*) FROM syslog.alerts WHERE acknowledged_at IS NULL AND severity = 'high'", ct).ConfigureAwait(false);
@@ -114,8 +113,10 @@ public sealed class ConsoleQueries
              WHERE r.job = 'weekly' AND r.status = 'done' AND r.period_start > now() - interval '70 days'
                AND NOT EXISTS (SELECT 1 FROM syslog.report_reviews v WHERE v.job = 'weekly' AND v.period_start = r.period_start::date)
             """, ct).ConfigureAwait(false);
-        return new OverviewDto(ctx.Machine, DateTimeOffset.UtcNow, ReadHealth(ctx.HealthFile), last5, lastHour, senders.Sum(s => s.Last24h), senders,
-                               senders.Count(s => s.LastHour == 0), (int)open, (int)openHigh, alerts, backup, restore, daily, weekly, (int)unsigned,
+        return new OverviewDto(ctx.Machine, DateTimeOffset.UtcNow, ReadHealth(ctx.HealthFile), last5, lastHour, hourly[24..].Sum(),
+                               stats.Count(x => x.Hourly[^24..].Any(n => n > 0)), overdue.Count, stats.Count(x => x.Status == "stopped"),
+                               overdue.Take(8).Select(x => SenderSummaryDto.From(x, 7)).ToList(), hourly, hourlyFrom,
+                               (int)open, (int)openHigh, alerts, backup, restore, daily, weekly, (int)unsigned,
                                ReadCutover(Path.Combine(ctx.CompareDirectory, "reports", "history.csv")));
     }
 

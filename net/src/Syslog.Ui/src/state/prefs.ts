@@ -82,3 +82,8 @@ export function tm(iso: string | null | undefined): string {
 export function fromInput(v: string): string {
   return new Date(prefs.zone === "utc" ? `${v}:00Z` : v).toISOString();
 }
+/** An instant as a datetime-local input value (to the minute), in the chosen zone. */
+export function toInput(iso: string): string {
+  const p = parts(iso);
+  return `${p.y}-${pad(p.mo)}-${pad(p.d)}T${pad(p.h)}:${pad(p.mi)}`;
+}

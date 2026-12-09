@@ -92,7 +92,17 @@ export function Rules() {
       </div>
 
       <StateSlot loading={loading} error={error} empty={!loading && (catalog?.rules.length ?? 0) === 0 && !draft} onRetry={() => void load()}>
-        {!loading && (catalog?.rules.length ?? 0) === 0 && !draft ? "No rules yet — create one or import a Kiwi backup." : null}
+        {!loading && (catalog?.rules.length ?? 0) === 0 && !draft ? (
+          <div className="space-y-3">
+            <div>No routing rules yet. Routing rules forward messages, write extra log files or run collectors; security alerts come from the Watchlist, not from here.</div>
+            {writable && (
+              <div className="flex justify-center gap-2">
+                <button className="btn btn-primary" onClick={addRule}>＋ New rule</button>
+                <button className="btn" onClick={() => setImportOpen(true)}>⤓ Import Kiwi backup</button>
+              </div>
+            )}
+          </div>
+        ) : (
         <div className="flex-1 min-h-0 flex">
           {/* list */}
           <div className="w-[38%] shrink-0 border-r border-edge overflow-auto">
@@ -125,6 +135,7 @@ export function Rules() {
             )}
           </div>
         </div>
+        )}
       </StateSlot>
 
       {importOpen && (

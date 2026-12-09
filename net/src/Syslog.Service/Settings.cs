@@ -17,8 +17,13 @@ public sealed class Settings
     {
         Listen.Hosts = Listen.Hosts.Length == 0 ? ["0.0.0.0", "::"] : Listen.Hosts.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         Tcp.Ports = Tcp.Ports.Length == 0 ? [1468, 601] : Tcp.Ports.Distinct().ToArray();
+        Syslog.Reports.HostAliasFile.Apply(Hosts, HostAliasesFile);     // names set from the console
         return this;
     }
+
+    /// <summary>Sender names set from the console (laid over Hosts:Aliases).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string HostAliasesFile => Path.Combine(DataDirectory, "host-aliases.json");
 
     public DatabaseSettings Database { get; set; } = new();
     public ListenSettings Listen { get; set; } = new();

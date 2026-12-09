@@ -13,8 +13,21 @@ using Path = System.IO.Path;
 
 namespace Syslog.Api;
 
-public sealed record SenderSummaryDto(string Address, string Name, IReadOnlyList<string> Hostnames, DateTimeOffset LastSeen,
-                                      long LastHour, long Last24h, long Total, IReadOnlyList<long> Daily, IReadOnlyList<string> Days, bool Silent);
+public sealed record SenderSummaryDto(string Address, string Name, string? Alias, IReadOnlyList<string> Hostnames, DateTimeOffset LastSeen,
+                                      long LastHour, long Last24h, long Total, IReadOnlyList<long> Daily, IReadOnlyList<string> Days,
+                                      string Status, int UsualGapHours, double SilentHours)
+{
+    internal static SenderSummaryDto From(SenderStat s, int days)
+    {
+        var (daily, labels) = SenderData.Daily(s, days);
+        return new SenderSummaryDto(s.Address, s.Name, s.Alias, s.Hostnames, s.LastSeen, s.LastHour, s.Hourly[^24..].Sum(), daily.Sum(), daily, labels,
+                                    s.Status, s.UsualGapHours, Math.Round(s.SilentHours, 1));
+    }
+
+    /// <summary>Overdue first (longest silence first), then sending, then stopped.</summary>
+    internal static int Order(string status) => status switch { "overdue" => 0, "ok" => 1, _ => 2 };
+}
+public sealed record HostAliasDto(string Address, string Name);
 public sealed record CountDto(string Label, long Count);
 public sealed record SenderDetailDto(string Address, string Name, IReadOnlyList<long> Hourly, DateTimeOffset HourlyFrom,
                                      IReadOnlyList<CountDto> Severities, IReadOnlyList<CountDto> Apps, IReadOnlyList<CountDto> EventIds);
@@ -38,113 +51,29 @@ public sealed record SettingsDto(string Version, string Machine, string Settings
 [ExtendObjectType(typeof(Query))]
 public sealed class ConsoleQueries2
 {
-    private static readonly SemaphoreSlim SendersGate = new(1, 1);
-    private static (DateTimeOffset At, int Days, IReadOnlyList<SenderSummaryDto>? Value) _senders;
-
     /// <summary>Host names from the aliases and the messages only: the console never waits on DNS.</summary>
     private static HostNames NoDns(ApiContext ctx) =>
         new(new HostSettings { Aliases = ctx.Hosts.Aliases, ReverseDns = false, StripDomain = ctx.Hosts.StripDomain });
 
+    /// <summary>
+    /// Every sender seen in the window (at least the last 7 days, so one that has just stopped still shows),
+    /// with whether it is overdue by its own habit.
+    /// </summary>
     [Authorize(Scopes.MessagesRead)]
     public async Task<IReadOnlyList<SenderSummaryDto>> Senders([Service] ApiConnection db, [Service] ApiContext ctx, int days = 7, CancellationToken ct = default)
     {
         days = Math.Clamp(days, 1, 31);
-        if (_senders.Value is { } v && _senders.Days == days && DateTimeOffset.UtcNow - _senders.At < TimeSpan.FromSeconds(60))
-        {
-            return v;
-        }
-        await SendersGate.WaitAsync(ct).ConfigureAwait(false);
-        try
-        {
-            if (_senders.Value is { } v2 && _senders.Days == days && DateTimeOffset.UtcNow - _senders.At < TimeSpan.FromSeconds(60))
-            {
-                return v2;
-            }
-            var list = await BuildSendersAsync(db.ConnectionString, ctx, days, ct).ConfigureAwait(false);
-            _senders = (DateTimeOffset.UtcNow, days, list);
-            return list;
-        }
-        finally
-        {
-            SendersGate.Release();
-        }
-    }
-
-    private static async Task<IReadOnlyList<SenderSummaryDto>> BuildSendersAsync(string cs, ApiContext ctx, int days, CancellationToken ct)
-    {
-        var names = NoDns(ctx);
-        var todayLocal = DateOnly.FromDateTime(DateTime.Now);
-        var firstDay = todayLocal.AddDays(-(days - 1));
-        var since = new DateTimeOffset(firstDay.ToDateTime(TimeOnly.MinValue), TimeZoneInfo.Local.GetUtcOffset(firstDay.ToDateTime(TimeOnly.MinValue)));
-        var now = DateTimeOffset.UtcNow;
-        var per = new Dictionary<string, (long[] Daily, long Day, DateTimeOffset Last, Dictionary<string, long> Hosts)>();
-
-        await using var c = new NpgsqlConnection(cs);
-        await c.OpenAsync(ct).ConfigureAwait(false);
-        // Hourly buckets per sender and hostname: small, and turned into local days here (the database's time zone
-        // names differ from Windows' on the server).
-        await using (var cmd = new NpgsqlCommand("""
-            SELECT host(source_ip), coalesce(hostname, ''), date_trunc('hour', received_at), count(*), max(received_at)
-              FROM syslog.messages
-             WHERE received_at >= @since AND source_ip IS NOT NULL
-             GROUP BY 1, 2, 3
-            """, c) { CommandTimeout = 120 })
-        {
-            cmd.Parameters.AddWithValue("since", since.UtcDateTime);
-            await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
-            while (await r.ReadAsync(ct).ConfigureAwait(false))
-            {
-                var ip = r.GetString(0);
-                var host = r.GetString(1);
-                var hour = new DateTimeOffset(r.GetDateTime(2), TimeSpan.Zero);
-                var n = r.GetInt64(3);
-                var last = new DateTimeOffset(r.GetDateTime(4), TimeSpan.Zero);
-                if (!per.TryGetValue(ip, out var s))
-                {
-                    s = (new long[days], 0, DateTimeOffset.MinValue, new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase));
-                }
-                var day = DateOnly.FromDateTime(hour.ToLocalTime().DateTime).DayNumber - firstDay.DayNumber;
-                if (day >= 0 && day < days)
-                {
-                    s.Daily[day] += n;
-                }
-                if (hour >= now.AddHours(-24))
-                {
-                    s.Day += n;
-                }
-                if (last > s.Last)
-                {
-                    s.Last = last;
-                }
-                if (host.Length > 0)
-                {
-                    s.Hosts[host] = s.Hosts.GetValueOrDefault(host) + n;
-                }
-                per[ip] = s;
-            }
-        }
-        // The last hour exactly (hour buckets are too coarse for "silent").
-        var lastHour = new Dictionary<string, long>();
-        await using (var cmd = new NpgsqlCommand(
-            "SELECT host(source_ip), count(*) FROM syslog.messages WHERE received_at > now() - interval '1 hour' AND source_ip IS NOT NULL GROUP BY 1", c))
-        await using (var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false))
-        {
-            while (await r.ReadAsync(ct).ConfigureAwait(false))
-            {
-                lastHour[r.GetString(0)] = r.GetInt64(1);
-            }
-        }
-        var dayLabels = Enumerable.Range(0, days).Select(i => firstDay.AddDays(i).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)).ToList();
-        return per.Select(kv =>
-            {
-                var hosts = kv.Value.Hosts.OrderByDescending(h => h.Value).Select(h => h.Key).Take(5).ToList();
-                var hourCount = lastHour.GetValueOrDefault(kv.Key);
-                return new SenderSummaryDto(kv.Key, names.Name(kv.Key, hosts.FirstOrDefault()), hosts, kv.Value.Last, hourCount, kv.Value.Day,
-                                            kv.Value.Daily.Sum(), kv.Value.Daily, dayLabels, hourCount == 0);
-            })
-            .OrderBy(s => s.Silent ? 0 : 1).ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase)
+        var stats = await SenderData.GetAsync(db.ConnectionString, ctx, days, ct).ConfigureAwait(false);
+        return stats.Select(s => SenderSummaryDto.From(s, days))
+            .OrderBy(s => SenderSummaryDto.Order(s.Status)).ThenByDescending(s => s.Status == "overdue" ? s.SilentHours : 0)
+            .ThenBy(s => s.Name, StringComparer.OrdinalIgnoreCase).ThenBy(s => s.Address, StringComparer.Ordinal)
             .ToList();
     }
+
+    /// <summary>The names set for sender addresses (appsettings.json Hosts:Aliases and the console).</summary>
+    [Authorize(Scopes.MessagesRead)]
+    public IReadOnlyList<HostAliasDto> HostAliases([Service] ApiContext ctx) =>
+        ctx.Hosts.Aliases.Where(a => !string.IsNullOrWhiteSpace(a.Value)).Select(a => new HostAliasDto(a.Key, a.Value)).OrderBy(a => a.Name, StringComparer.OrdinalIgnoreCase).ToList();
 
     [Authorize(Scopes.MessagesRead)]
     public async Task<SenderDetailDto?> Sender([Service] ApiConnection db, [Service] ApiContext ctx, string address, CancellationToken ct = default)
@@ -479,5 +408,39 @@ public sealed class ConsoleQueries2
         }
         Walk(node);
         return node?.ToJsonString(new JsonSerializerOptions { WriteIndented = true }) ?? "{}";
+    }
+}
+
+/// <summary>Naming senders from the console.</summary>
+[ExtendObjectType(typeof(Mutation))]
+public sealed class ConsoleMutations2
+{
+    /// <summary>Sets the name shown for a sender address; an empty name removes it. Recorded in the system log.</summary>
+    [Authorize(Scopes.HostsWrite)]
+    public bool SetHostAlias([Service] ApiContext ctx, [Service] SystemEventWriter sys, [Service] Microsoft.AspNetCore.Http.IHttpContextAccessor http,
+        string address, string? name)
+    {
+        if (!System.Net.IPAddress.TryParse(address, out var ip))
+        {
+            throw new GraphQLException("That is not an address.");
+        }
+        name = (name ?? "").Trim();
+        if (name.Length > 0 && !HostAliasFile.IsValidName(name))
+        {
+            throw new GraphQLException("A name can have letters, digits, dots, dashes and underscores (up to 63), starting with a letter or digit.");
+        }
+        var key = ip.ToString();
+        var before = ctx.Hosts.Aliases.GetValueOrDefault(key);
+        try
+        {
+            HostAliasFile.Set(ctx.Hosts, ctx.AliasFile, key, name);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            throw new GraphQLException("The name could not be saved: " + e.Message);
+        }
+        SenderData.Invalidate();
+        sys.Write("hosts", name.Length == 0 ? "alias_removed" : "alias_set", Actor.From(http), 6, key, new { name, before });
+        return true;
     }
 }

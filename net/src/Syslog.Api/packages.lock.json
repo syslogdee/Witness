@@ -418,14 +418,14 @@
         "dependencies": {
           "MailKit": "[4.18.2, )",
           "Npgsql": "[10.0.4, )",
-          "Syslog.Core": "[0.10.0, )"
+          "Syslog.Core": "[0.11.0, )"
         }
       },
       "syslog.routing": {
         "type": "Project",
         "dependencies": {
-          "Syslog.Core": "[0.10.0, )",
-          "Syslog.Reports": "[0.10.0, )"
+          "Syslog.Core": "[0.11.0, )",
+          "Syslog.Reports": "[0.11.0, )"
         }
       },
       "MailKit": {

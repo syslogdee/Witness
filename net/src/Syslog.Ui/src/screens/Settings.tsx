@@ -48,6 +48,7 @@ export function Settings() {
           </div>
           <p className="text-dim">A session lasts an hour and can be extended for up to 12 hours after signing in (Api:TokenMinutes, Api:SessionHours).</p>
         </Card>
+        <PasswordCard />
         <Card title="Keyboard shortcuts">
           {SHORTCUTS.map(([k, v]) => <Row key={k} k={v} v={<kbd className="font-mono px-1.5 py-0.5 rounded border border-edge bg-bg">{k}</kbd>} />)}
         </Card>
@@ -83,6 +84,41 @@ export function Settings() {
         </div>
       )}
     </div>
+  );
+}
+
+function PasswordCard() {
+  const [cur, setCur] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  async function save() {
+    if (next.length < 12) { setMsg({ ok: false, text: "The new password must be at least 12 characters." }); return; }
+    if (next !== again) { setMsg({ ok: false, text: "The two new passwords are not the same." }); return; }
+    setBusy(true);
+    try {
+      await gql(`mutation($c:String!,$n:String!){ changeMyPassword(currentPassword:$c, newPassword:$n) }`, { c: cur, n: next });
+      setCur(""); setNext(""); setAgain("");
+      setMsg({ ok: true, text: "Password changed." });
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : "Could not change the password" });
+    } finally {
+      setBusy(false);
+    }
+  }
+  return (
+    <Card title="Change my password">
+      <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <input className="input w-full" type="password" autoComplete="current-password" placeholder="Current password" aria-label="Current password" value={cur} onChange={(e) => setCur(e.target.value)} />
+        <input className="input w-full" type="password" autoComplete="new-password" placeholder="New password (12 characters or more)" aria-label="New password" value={next} onChange={(e) => setNext(e.target.value)} />
+        <input className="input w-full" type="password" autoComplete="new-password" placeholder="New password again" aria-label="New password again" value={again} onChange={(e) => setAgain(e.target.value)} />
+        <div className="flex items-center gap-2">
+          <button className="btn" type="submit" disabled={busy || !cur || !next}>Change password</button>
+          {msg && <span className={msg.ok ? "text-ok" : "text-danger"}>{msg.text}</span>}
+        </div>
+      </form>
+    </Card>
   );
 }
 

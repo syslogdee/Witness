@@ -9,8 +9,10 @@ export const ALERT_SEV: Record<string, string> = {
   high: "bg-red-600 text-white", medium: "bg-amber-500 text-black", low: "bg-slate-600 text-white",
 };
 
-export function Alerts() {
+export function Alerts({ onShowMessages }: { onShowMessages: (a: Alert) => void }) {
   const watch = useAlerts();
+  const [sev, setSev] = useState("");
+  const [text, setText] = useState("");
   const [openOnly, setOpenOnly] = useState(true);
   const [rows, setRows] = useState<Alert[]>([]);
   const [loading, setLoading] = useState(true);
@@ -61,7 +63,10 @@ export function Alerts() {
     return () => window.removeEventListener("keydown", k);
   }, [selected]);
 
-  const openRows = rows.filter((a) => !a.acknowledgedAt);
+  const t = text.trim().toLowerCase();
+  const shown = rows.filter((a) => (!sev || a.severity === sev) &&
+    (!t || `${a.title} ${a.host ?? ""} ${a.account ?? ""} ${a.source ?? ""} ${a.ruleId}`.toLowerCase().includes(t)));
+  const openRows = shown.filter((a) => !a.acknowledgedAt);
   const allPicked = openRows.length > 0 && openRows.every((a) => picked.has(a.id));
 
   return (
@@ -71,8 +76,14 @@ export function Alerts() {
           <button className={`tab ${openOnly ? "tab-active" : ""}`} onClick={() => setOpenOnly(true)}>Open</button>
           <button className={`tab ${!openOnly ? "tab-active" : ""}`} onClick={() => setOpenOnly(false)}>All</button>
         </div>
+        <input className="input w-56" placeholder="Alert, host, account or address" value={text} onChange={(e) => setText(e.target.value)}
+          aria-label="Filter alerts" data-shortcut="filter" />
+        <select className="input w-32" value={sev} onChange={(e) => setSev(e.target.value)} aria-label="Severity">
+          <option value="">all severities</option><option>high</option><option>medium</option><option>low</option>
+        </select>
         <NotifyButton />
         <span className="flex-1" />
+        {shown.length !== rows.length && <span className="text-[12px] text-dim">{shown.length} of {rows.length}</span>}
         {canAct() && picked.size > 0 && (
           <>
             <input className="input w-72" placeholder="Note (what was checked, who was told)" value={note} onChange={(e) => setNote(e.target.value)} />
@@ -84,8 +95,8 @@ export function Alerts() {
         <button className="btn" onClick={() => void load()}>Refresh</button>
       </div>
 
-      <StateSlot loading={loading} error={error} empty={!loading && rows.length === 0} onRetry={() => void load()}>
-        {!loading && rows.length === 0 ? (openOnly ? "No open alerts." : "No alerts yet.") : null}
+      <StateSlot loading={loading} error={error} empty={!loading && shown.length === 0} onRetry={() => void load()}>
+        {!loading && shown.length === 0 ? (rows.length ? "No alert matches the filter." : openOnly ? "No open alerts." : "No alerts yet.") : null}
         <div className="h-full overflow-auto">
           <table className="w-full text-[12px] border-collapse">
             <thead className="sticky top-0 bg-panel2 text-dim">
@@ -106,7 +117,7 @@ export function Alerts() {
               </tr>
             </thead>
             <tbody>
-              {rows.map((a) => (
+              {shown.map((a) => (
                 <tr key={a.id} className="border-t border-edge/60 hover:bg-panel2 cursor-pointer" onClick={() => setSelected(a)}>
                   <td className="px-3 py-1" onClick={(e) => e.stopPropagation()}>
                     {canAct() && !a.acknowledgedAt && (
@@ -136,6 +147,7 @@ export function Alerts() {
               <button className="tab" onClick={() => setSelected(null)} aria-label="Close">✕</button>
             </div>
             <div className="p-4 space-y-3 text-[12px]">
+              <button className="btn btn-primary" onClick={() => onShowMessages(selected)}>Show the messages in Search</button>
               <KV k="Severity" v={selected.severity} />
               <KV k="Host" v={selected.host ?? "—"} />
               <KV k="Account" v={selected.account ?? "—"} />

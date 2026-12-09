@@ -26,11 +26,8 @@ export function Users() {
 
   async function toggle(u: User) {
     try {
-      await gql(
-        `mutation($u:String!,$p:String!,$r:UserRoleInput!,$e:Boolean!){ upsertUser(username:$u,password:$p,role:$r,enabled:$e){ username } }`,
-        // toggling enabled requires a password in this API; use a sentinel that keeps failing without one.
-        { u: u.username, p: "", r: u.role.toUpperCase(), e: !u.enabled },
-      );
+      setError(null);
+      await gql(`mutation($u:String!,$e:Boolean!){ setUser(username:$u, enabled:$e){ username } }`, { u: u.username, e: !u.enabled });
       await load();
     } catch (e) { setError(e instanceof Error ? e.message : "Update failed"); }
   }
@@ -49,10 +46,11 @@ export function Users() {
         <button className="btn btn-primary" disabled={!admin} onClick={() => setEditing({ username: "", role: "Viewer", enabled: true })}>＋ Add user</button>
         <span className="flex-1" />
         <span className="text-[12px] text-dim">{users.length} users</span>
-        {!admin && <span className="text-[12px] text-warn">403 — Admins only</span>}
+        {!admin && <span className="text-[12px] text-warn">Admins only</span>}
       </div>
 
-      <StateSlot loading={loading} error={error} empty={!loading && users.length === 0} onRetry={() => void load()}>
+      {error && users.length > 0 && <div className="mx-3 mt-2 p-2 rounded border border-danger/40 bg-danger/10 text-danger text-[12px]">{error}</div>}
+      <StateSlot loading={loading} error={users.length === 0 ? error : null} empty={!loading && users.length === 0} onRetry={() => void load()}>
         {!loading && users.length === 0 ? "No users." : null}
         <div className="h-full overflow-auto">
           <table className="w-full text-[12px] border-collapse">
@@ -109,10 +107,18 @@ function UserModal({ user, isNew, onClose, onSaved }: { user: User; isNew: boole
     setBusy(true);
     setError(null);
     try {
-      await gql(
-        `mutation($u:String!,$p:String!,$r:UserRoleInput!,$e:Boolean!){ upsertUser(username:$u,password:$p,role:$r,enabled:$e){ username } }`,
-        { u: username, p: password, r: role.toUpperCase(), e: enabled },
-      );
+      if (isNew && password.length < 12) { setError("The password must be at least 12 characters."); return; }
+      if (!isNew && password && password.length < 12) { setError("The new password must be at least 12 characters."); return; }
+      if (!isNew && !password) {
+        // role and enabled only: the password stays as it is
+        await gql(`mutation($u:String!,$r:UserRoleInput,$e:Boolean){ setUser(username:$u, role:$r, enabled:$e){ username } }`,
+          { u: username, r: role.toUpperCase(), e: enabled });
+      } else {
+        await gql(
+          `mutation($u:String!,$p:String!,$r:UserRoleInput!,$e:Boolean!){ upsertUser(username:$u,password:$p,role:$r,enabled:$e){ username } }`,
+          { u: username.trim(), p: password, r: role.toUpperCase(), e: enabled },
+        );
+      }
       onSaved();
     } catch (e) { setError(e instanceof Error ? e.message : "Save failed"); }
     finally { setBusy(false); }
@@ -133,8 +139,8 @@ function UserModal({ user, isNew, onClose, onSaved }: { user: User; isNew: boole
           </select>
         </label>
         <label className="block text-[12px] text-dim">
-          {isNew ? "Password" : "Reset password (blank to keep)"}
-          <input className="input w-full mt-1" type="password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          {isNew ? "Password (12 characters or more)" : "New password (leave blank to keep the current one)"}
+          <input className="input w-full mt-1" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
         <label className="flex items-center gap-2 text-[12px] text-dim">
           <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} /> enabled
