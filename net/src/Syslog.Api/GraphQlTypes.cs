@@ -65,9 +65,9 @@ public sealed class Query
     /// from ingested syslog messages. Read under the operator's events.read scope.</summary>
     [Authorize(Scopes.MessagesRead)]
     public async Task<IReadOnlyList<SystemEventDto>> SystemEvents(
-        [Service] ISystemEventReader events, int limit, string? category, CancellationToken ct)
+        [Service] ISystemEventReader events, int limit, string? category, CancellationToken ct, bool hideSignIns = false, string? text = null)
     {
-        var rows = await events.RecentAsync(limit, category, ct).ConfigureAwait(false);
+        var rows = await events.RecentAsync(limit, category, ct, hideSignIns, text).ConfigureAwait(false);
         return rows.Select(x => new SystemEventDto(
             x.OccurredAt, x.Severity, x.Source, x.Category, x.Action, x.Actor, x.Subject, x.Detail)).ToList();
     }

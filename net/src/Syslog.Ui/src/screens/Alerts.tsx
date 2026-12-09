@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { canAct, gql } from "../api/client";
 import { ago, ALERT_FIELDS, type Alert } from "../api/types";
 import { StateSlot } from "../components/StateSlot";
+import { Panel, rowKeys, sevRank, SortTh, useSort } from "../components/Table";
 import { useAlerts } from "../state/AlertWatch";
 import { dt } from "../state/prefs";
 
@@ -56,16 +57,13 @@ export function Alerts({ onShowMessages }: { onShowMessages: (a: Alert) => void 
     }
   }
 
-  useEffect(() => {
-    if (!selected) return;
-    const k = (e: KeyboardEvent) => { if (e.key === "Escape") setSelected(null); };
-    window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
-  }, [selected]);
 
   const t = text.trim().toLowerCase();
   const shown = rows.filter((a) => (!sev || a.severity === sev) &&
     (!t || `${a.title} ${a.host ?? ""} ${a.account ?? ""} ${a.source ?? ""} ${a.ruleId}`.toLowerCase().includes(t)));
+  const { sorted, sort, toggle } = useSort(shown, (a: Alert, k: "raised" | "severity" | "alert" | "host" | "account" | "events" | "ack") =>
+    k === "raised" ? a.raisedAt : k === "severity" ? sevRank(a.severity) : k === "alert" ? a.title : k === "host" ? a.host : k === "account" ? a.account
+      : k === "events" ? a.count : a.acknowledgedAt);
   const openRows = shown.filter((a) => !a.acknowledgedAt);
   const allPicked = openRows.length > 0 && openRows.every((a) => picked.has(a.id));
 
@@ -107,18 +105,18 @@ export function Alerts({ onShowMessages }: { onShowMessages: (a: Alert) => void 
                       onChange={() => setPicked(allPicked ? new Set() : new Set(openRows.map((a) => a.id)))} />
                   )}
                 </th>
-                <th className="px-3 py-1.5 font-normal w-[150px]">raised</th>
-                <th className="px-3 py-1.5 font-normal w-[80px]">severity</th>
-                <th className="px-3 py-1.5 font-normal">alert</th>
-                <th className="px-3 py-1.5 font-normal w-[140px]">host</th>
-                <th className="px-3 py-1.5 font-normal w-[140px]">account</th>
-                <th className="px-3 py-1.5 font-normal w-[60px] text-right">events</th>
-                <th className="px-3 py-1.5 font-normal w-[170px]">acknowledged</th>
+                <SortTh k="raised" sort={sort} toggle={toggle} desc className="w-[150px]">raised</SortTh>
+                <SortTh k="severity" sort={sort} toggle={toggle} className="w-[90px]">severity</SortTh>
+                <SortTh k="alert" sort={sort} toggle={toggle}>alert</SortTh>
+                <SortTh k="host" sort={sort} toggle={toggle} className="w-[140px]">host</SortTh>
+                <SortTh k="account" sort={sort} toggle={toggle} className="w-[140px]">account</SortTh>
+                <SortTh k="events" sort={sort} toggle={toggle} desc className="w-[80px] text-right">events</SortTh>
+                <SortTh k="ack" sort={sort} toggle={toggle} desc className="w-[170px]">acknowledged</SortTh>
               </tr>
             </thead>
             <tbody>
-              {shown.map((a) => (
-                <tr key={a.id} className="border-t border-edge/60 hover:bg-panel2 cursor-pointer" onClick={() => setSelected(a)}>
+              {sorted.map((a) => (
+                <tr key={a.id} className="border-t border-edge/60 hover:bg-panel2 cursor-pointer" onClick={() => setSelected(a)} {...rowKeys(() => setSelected(a))}>
                   <td className="px-3 py-1" onClick={(e) => e.stopPropagation()}>
                     {canAct() && !a.acknowledgedAt && (
                       <input type="checkbox" aria-label={`Select alert ${a.id}`} checked={picked.has(a.id)}
@@ -140,12 +138,7 @@ export function Alerts({ onShowMessages }: { onShowMessages: (a: Alert) => void 
       </StateSlot>
 
       {selected && (
-        <div className="fixed inset-0 z-20 flex justify-end bg-black/30" onClick={() => setSelected(null)}>
-          <div className="w-[560px] max-w-full h-full bg-panel border-l border-edge overflow-auto" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between px-4 h-12 border-b border-edge">
-              <span className="font-semibold truncate">{selected.title}</span>
-              <button className="tab" onClick={() => setSelected(null)} aria-label="Close">✕</button>
-            </div>
+        <Panel title={selected.title} onClose={() => setSelected(null)}>
             <div className="p-4 space-y-3 text-[12px]">
               <button className="btn btn-primary" onClick={() => onShowMessages(selected)}>Show the messages in Search</button>
               <KV k="Severity" v={selected.severity} />
@@ -177,8 +170,7 @@ export function Alerts({ onShowMessages }: { onShowMessages: (a: Alert) => void 
                 </div>
               ) : null}
             </div>
-          </div>
-        </div>
+        </Panel>
       )}
     </div>
   );

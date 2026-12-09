@@ -1,13 +1,13 @@
 # Witness: installing beside the production server
 
-Release 0.11.0. The new server runs on the SAME machine as the current
+Release 0.12.0. The new server runs on the SAME machine as the current
 (production) syslog server until cutover, on its own ports, so the two never
 compete: the current server keeps UDP 514; the new one uses UDP 5514 and
 TCP 5468. Everything is one program, `SyslogServer.exe`, plus PostgreSQL.
 
 ## Upgrading (the production server today): one command
 
-0.11.0 brings everything since 0.3.1: the web console (an overview page, alerts
+0.12.0 brings everything since 0.3.1: the web console (an overview page, alerts
 with desktop notifications, reports with sign-off, search, senders, the
 watchlist with a rule tester, live messages, rules, users, settings, system log,
 over https), real-time alerts (e-mail within seconds, and
@@ -16,14 +16,14 @@ copy-ready logbook entry and one logbook line per incident), failed-login bursts
 lockouts and correlations, review sign-off, backups with a weekly restore test,
 health alerts, host names, and per-host daily log files. Collection is unchanged.
 
-1. Right-click `witness_0.11.0.zip`, Extract All, and type `C:\` as the
-   destination. That gives `C:\witness_0.11.0\SyslogServer.exe`.
+1. Right-click `witness_0.12.0.zip`, Extract All, and type `C:\` as the
+   destination. That gives `C:\witness_0.12.0\SyslogServer.exe`.
 2. PowerShell **as administrator**:
 
-       cd C:\witness_0.11.0
+       cd C:\witness_0.12.0
        .\SyslogServer.exe upgrade
 
-   (Afterwards `C:\witness_0.11.0` can be deleted; the program runs from `C:\SyslogV2`.)
+   (Afterwards `C:\witness_0.12.0` can be deleted; the program runs from `C:\SyslogV2`.)
 
 It does every step and prints one line per step:
 - finds the installed Witness (from the service), checks the new settings;
@@ -105,11 +105,13 @@ In the console:
   alert's "Show the messages in Search" opens Search on that host, account and
   time; the list filters by severity and by words.
 - **Reports**: the weekly packets and daily reports. The report opens on the
-  page; the CSV files download. Operators and admins sign off a weekly packet
+  page; "Downloads" lists the page, the CSV files and the checksum. Operators and admins sign off a weekly packet
   here, with a note: the same record as `review sign`, under their console name.
 - **Search**: words, hostname, sender address, event ID, severity, and a time
   range. Words match whole words and the beginnings of words, so "4625" finds
-  event 4625 but not record number 94625. "Load older" pages back; "Export CSV"
+  event 4625 but not record number 94625. The searched text is marked in the
+  results, and the total number of matches is shown (when it can be counted
+  within a few seconds). "Load older" pages back; "Export CSV"
   saves what is loaded; a message's "Show what this sender sent around it"
   lists the 20 messages before and after from the same address.
 - **Senders**: every address that sent in the last 7 to 30 days, with its name,
@@ -135,11 +137,17 @@ In the console:
 - **Live**: new messages as they arrive, with filters. Live and Search show a
   sender's name when it has one; a message's panel has the full text, "Copy",
   what the sender sent around it, and "Search this sender".
+- In every list, click a column heading to sort by it (again to reverse, a third
+  time for the original order). Rows can be reached with Tab, moved between
+  with the arrow keys and opened with Enter; Esc closes a panel and returns to
+  the row.
 - Every page has its own address (for example `https://<server>:8443/#/alerts`),
   so the browser's back button and bookmarks work, and signing in again after a
   reload returns to the same page.
 - **Rules** (routing rules, and Import Kiwi backup),
-**System log** (sign-ins, rule and user changes), **Users** (Admin, Operator,
+**System log** (sign-ins, rule and user changes, acknowledgements, sign-offs and
+sender names; filter by words and category, with successful sign-ins hidden
+unless asked for), **Users** (Admin, Operator,
 Viewer accounts; an account can be disabled or given another role without
 changing its password, and the last enabled Admin cannot be disabled, demoted
 or deleted), **Settings** (this browser's theme, light or dark, and whether
@@ -274,8 +282,8 @@ and in `pg_hba.conf` keep only the `127.0.0.1/32` and `::1/128` lines
 (This section is for a first installation only. To upgrade an installed Witness,
 do not copy files: use the upgrade command at the top of this file.)
 
-Unzip `witness_0.11.0.zip` anywhere. It contains one folder,
-`witness_0.11.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
+Unzip `witness_0.12.0.zip` anywhere. It contains one folder,
+`witness_0.12.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
 so that you have `C:\SyslogV2\SyslogServer.exe` (not one folder deeper).
 
 Upgrading from 0.3.0: copy the new files over the old ones, but keep your

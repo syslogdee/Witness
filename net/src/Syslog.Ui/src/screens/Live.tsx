@@ -3,6 +3,7 @@ import { subscribeMessages } from "../api/client";
 import { rowTint, SEVERITY_CLASS, SEVERITY_LABELS, type Message } from "../api/types";
 import { MessageDetail } from "../components/MessageDetail";
 import { StateSlot } from "../components/StateSlot";
+import { rowKeys } from "../components/Table";
 import { useAliases } from "../state/Aliases";
 import { fetchRecent, useFeed } from "../state/Feed";
 import { loadFilters, saveFilters, tm } from "../state/prefs";
@@ -113,6 +114,7 @@ export function Live({ onSearchSender }: { onSearchSender: (ip: string) => void 
                   key={m.id}
                   className={`border-t border-edge/60 hover:bg-panel2 cursor-pointer ${rowTint(m.severity)}`}
                   onClick={() => setSelected(m)}
+                  {...rowKeys(() => setSelected(m))}
                 >
                   <td className="px-3 py-1 whitespace-nowrap text-dim">{fmtTime(m.receivedAt)}</td>
                   <td className="px-3 py-1 whitespace-nowrap">{nameOf(m.sourceIp, m.hostname)}</td>

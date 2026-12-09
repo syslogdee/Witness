@@ -5,6 +5,7 @@ import { canAct } from "../api/client";
 import { useAliases } from "../state/Aliases";
 import { Bars } from "../components/Bars";
 import { StateSlot } from "../components/StateSlot";
+import { rowKeys, SortTh, usePanelFocus, useSort } from "../components/Table";
 import { dt, loadFilters, saveFilters, tm } from "../state/prefs";
 
 const RANGES = [1, 7, 14, 30];
@@ -42,6 +43,8 @@ export function Senders({ onSearch }: { onSearch: (sourceIp: string) => void }) 
     return rows.filter((r) => (!overdueOnly || r.status === "overdue") &&
       (!t || r.address.includes(t) || r.name.toLowerCase().includes(t) || r.hostnames.some((h) => h.toLowerCase().includes(t))));
   }, [rows, text, overdueOnly]);
+  const { sorted, sort, toggle } = useSort(shown, (r: SenderSummary, k: "name" | "address" | "last" | "hour" | "day" | "total") =>
+    k === "name" ? r.name : k === "address" ? r.address : k === "last" ? r.lastSeen : k === "hour" ? r.lastHour : k === "day" ? r.last24h : r.total);
   const overdue = rows.filter((r) => r.status === "overdue").length;
   const stopped = rows.filter((r) => r.status === "stopped").length;
 
@@ -70,19 +73,19 @@ export function Senders({ onSearch }: { onSearch: (sourceIp: string) => void }) 
           <table className="w-full text-[12px] border-collapse">
             <thead className="sticky top-0 bg-panel2 text-dim">
               <tr className="text-left">
-                <th className="px-3 py-1.5 font-normal">sender</th>
-                <th className="px-3 py-1.5 font-normal">address</th>
+                <SortTh k="name" sort={sort} toggle={toggle}>sender</SortTh>
+                <SortTh k="address" sort={sort} toggle={toggle}>address</SortTh>
                 <th className="px-3 py-1.5 font-normal hidden xl:table-cell">hostnames in the messages</th>
-                <th className="px-3 py-1.5 font-normal">last message</th>
-                <th className="px-3 py-1.5 font-normal text-right">last hour</th>
-                <th className="px-3 py-1.5 font-normal text-right">24 h</th>
-                <th className="px-3 py-1.5 font-normal text-right">{days === 1 ? "today" : `${days} days`}</th>
+                <SortTh k="last" sort={sort} toggle={toggle} desc>last message</SortTh>
+                <SortTh k="hour" sort={sort} toggle={toggle} desc className="text-right">last hour</SortTh>
+                <SortTh k="day" sort={sort} toggle={toggle} desc className="text-right">24 h</SortTh>
+                <SortTh k="total" sort={sort} toggle={toggle} desc className="text-right">{days === 1 ? "today" : `${days} days`}</SortTh>
                 <th className="px-3 py-1.5 font-normal">per day</th>
               </tr>
             </thead>
             <tbody>
-              {shown.map((r) => (
-                <tr key={r.address} className={`border-t border-edge/60 hover:bg-panel2 cursor-pointer ${r.status === "stopped" ? "opacity-60" : ""}`} onClick={() => setSel(r)} title={senderNote(r)}>
+              {sorted.map((r) => (
+                <tr key={r.address} className={`border-t border-edge/60 hover:bg-panel2 cursor-pointer ${r.status === "stopped" ? "opacity-60" : ""}`} onClick={() => setSel(r)} title={senderNote(r)} {...rowKeys(() => setSel(r))}>
                   <td className="px-3 py-1">
                     <span className={`inline-block w-2 h-2 rounded-full mr-2 ${DOT[r.status]}`} />
                     {r.name}
@@ -109,6 +112,7 @@ export function Senders({ onSearch }: { onSearch: (sourceIp: string) => void }) 
 
 function Detail({ s, onClose, onSearch, onRenamed }: { s: SenderSummary; onClose: () => void; onSearch: (ip: string) => void; onRenamed: () => void }) {
   const aliases = useAliases();
+  const panel = usePanelFocus();
   const [name, setName] = useState(s.alias ?? "");
   const [nameErr, setNameErr] = useState<string | null>(null);
   async function rename() {
@@ -135,7 +139,7 @@ function Detail({ s, onClose, onSearch, onRenamed }: { s: SenderSummary; onClose
   const hourLabels = d ? d.hourly.map((_, i) => tm(new Date(new Date(d.hourlyFrom).getTime() + i * 3600000).toISOString()).slice(0, 5)) : [];
   return (
     <div className="fixed inset-0 z-20 flex justify-end bg-black/30" onClick={onClose}>
-      <div className="w-[600px] max-w-full h-full bg-panel border-l border-edge overflow-auto" onClick={(e) => e.stopPropagation()}>
+      <div className="w-[600px] max-w-full h-full bg-panel border-l border-edge overflow-auto" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" ref={panel} tabIndex={-1}>
         <div className="flex items-center justify-between px-4 h-12 border-b border-edge">
           <span className="font-semibold">{s.name} <span className="font-mono text-dim font-normal">{s.address}</span></span>
           <button className="tab" onClick={onClose} aria-label="Close">✕</button>

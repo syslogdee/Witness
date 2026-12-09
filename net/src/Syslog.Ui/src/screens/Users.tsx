@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { gql, isAdmin } from "../api/client";
 import { ROLES, type User } from "../api/types";
 import { StateSlot } from "../components/StateSlot";
+import { SortTh, useSort } from "../components/Table";
 
 export function Users() {
   const [users, setUsers] = useState<User[]>([]);
@@ -9,6 +10,8 @@ export function Users() {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<User | null>(null);
   const admin = isAdmin();
+  const { sorted, sort, toggle: sortBy } = useSort(users, (u: User, k: "username" | "role" | "enabled") =>
+    k === "username" ? u.username : k === "role" ? u.role : u.enabled ? 0 : 1);
 
   async function load() {
     setLoading(true);
@@ -56,14 +59,14 @@ export function Users() {
           <table className="w-full text-[12px] border-collapse">
             <thead className="sticky top-0 bg-panel2 text-dim">
               <tr className="text-left">
-                <th className="px-3 py-2 font-normal">username</th>
-                <th className="px-3 py-2 font-normal w-32">role</th>
-                <th className="px-3 py-2 font-normal w-28">enabled</th>
+                <SortTh k="username" sort={sort} toggle={sortBy}>username</SortTh>
+                <SortTh k="role" sort={sort} toggle={sortBy} className="w-32">role</SortTh>
+                <SortTh k="enabled" sort={sort} toggle={sortBy} className="w-28">enabled</SortTh>
                 <th className="px-3 py-2 font-normal w-56">actions</th>
               </tr>
             </thead>
             <tbody>
-              {users.map((u) => (
+              {sorted.map((u) => (
                 <tr key={u.username} className="border-t border-edge/60 hover:bg-panel2/60">
                   <td className="px-3 py-2">{u.username}</td>
                   <td className="px-3 py-2">{u.role}</td>

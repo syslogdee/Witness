@@ -3,9 +3,11 @@ import { gql } from "../api/client";
 import { MESSAGE_FIELDS, SEVERITY_LABELS, type Message } from "../api/types";
 import { useAliases } from "../state/Aliases";
 import { dt, tm } from "../state/prefs";
+import { Highlight, usePanelFocus } from "./Table";
 
 /** The side panel for one message: its fields, the full text, what the sender sent around it, and a jump to Search. */
-export function MessageDetail({ m, onClose, onSearchSender }: { m: Message; onClose: () => void; onSearchSender?: (ip: string) => void }) {
+export function MessageDetail({ m, onClose, onSearchSender, phrase }: { m: Message; onClose: () => void; onSearchSender?: (ip: string) => void; phrase?: string | null }) {
+  const panel = usePanelFocus();
   const { nameOf } = useAliases();
   const [ctx, setCtx] = useState<Message[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -36,7 +38,7 @@ export function MessageDetail({ m, onClose, onSearchSender }: { m: Message; onCl
   const name = nameOf(m.sourceIp, m.hostname);
   return (
     <div className="fixed inset-0 z-20 flex justify-end bg-black/30" onClick={onClose}>
-      <div className="w-[720px] max-w-full h-full bg-panel border-l border-edge overflow-auto" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Message">
+      <div className="w-[720px] max-w-full h-full bg-panel border-l border-edge overflow-auto" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Message" ref={panel} tabIndex={-1}>
         <div className="flex items-center justify-between px-4 h-12 border-b border-edge">
           <span className="font-semibold truncate">{name} · {dt(m.receivedAt)}</span>
           <button className="tab" onClick={onClose} aria-label="Close">✕</button>
@@ -50,7 +52,7 @@ export function MessageDetail({ m, onClose, onSearchSender }: { m: Message; onCl
             <span className="text-dim">Event ID</span><span className="font-mono">{m.eventId ?? "—"}</span>
             <span className="text-dim">Received</span><span className="font-mono">{dt(m.receivedAt)}</span>
           </div>
-          <pre className="whitespace-pre-wrap break-words bg-bg border border-edge rounded p-2 font-mono">{m.message}</pre>
+          <pre className="whitespace-pre-wrap break-words bg-bg border border-edge rounded p-2 font-mono"><Highlight text={m.message} phrase={phrase} /></pre>
           <div className="flex flex-wrap gap-2">
             <button className="btn" onClick={copy}>{copied ? "Copied" : "Copy message"}</button>
             {m.sourceIp && ctx === null && <button className="btn" onClick={() => void context()}>Show what this sender sent around it</button>}

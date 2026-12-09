@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { gql } from "../api/client";
 import { SEVERITY_LABELS } from "../api/types";
 import { StateSlot } from "../components/StateSlot";
+import { rowKeys, sevRank, SortTh, usePanelFocus, useSort } from "../components/Table";
 import { dt, loadFilters, saveFilters } from "../state/prefs";
 import { ALERT_SEV } from "./Alerts";
 
@@ -49,6 +50,8 @@ export function Watchlist() {
     return (w?.rules ?? []).filter((r) => (!f.platform || r.platform === f.platform) && (!f.severity || r.severity === f.severity) &&
       (f.disabled || r.enabled) && (!t || r.id.includes(t) || r.title.toLowerCase().includes(t) || r.matches.toLowerCase().includes(t) || r.nist.some((n) => n.toLowerCase() === t)));
   }, [w, f]);
+  const { sorted, sort, toggle } = useSort(rules, (r: Rule, k: "severity" | "rule" | "platform" | "reported") =>
+    k === "severity" ? sevRank(r.severity) : k === "rule" ? r.title : k === "platform" ? r.platform : FLAG[r.flag] ?? r.flag);
   const platforms = [...new Set((w?.rules ?? []).map((r) => r.platform))].sort();
 
   if (!w) return <StateSlot loading={!error} error={error} onRetry={() => void load()} />;
@@ -93,15 +96,15 @@ export function Watchlist() {
             <table className="w-full text-[12px] border-collapse">
               <thead className="sticky top-0 bg-panel2 text-dim">
                 <tr className="text-left">
-                  <th className="px-3 py-1.5 font-normal w-[80px]">severity</th>
-                  <th className="px-3 py-1.5 font-normal">rule</th>
-                  <th className="px-3 py-1.5 font-normal w-[80px]">platform</th>
-                  <th className="px-3 py-1.5 font-normal w-[160px]">reported</th>
+                  <SortTh k="severity" sort={sort} toggle={toggle} className="w-[90px]">severity</SortTh>
+                  <SortTh k="rule" sort={sort} toggle={toggle}>rule</SortTh>
+                  <SortTh k="platform" sort={sort} toggle={toggle} className="w-[90px]">platform</SortTh>
+                  <SortTh k="reported" sort={sort} toggle={toggle} className="w-[160px]">reported</SortTh>
                   <th className="px-3 py-1.5 font-normal w-[150px]">NIST</th>
                 </tr>
               </thead>
               <tbody>
-                {rules.map((r) => (
+                {sorted.map((r) => (
                   <RuleRow key={r.id} r={r} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} onTry={() => setTrial({ ruleId: r.id, title: r.title })} />
                 ))}
               </tbody>
@@ -138,7 +141,7 @@ export function Watchlist() {
 function RuleRow({ r, open, onToggle, onTry }: { r: Rule; open: boolean; onToggle: () => void; onTry: () => void }) {
   return (
     <>
-      <tr className={`border-t border-edge/60 hover:bg-panel2 cursor-pointer ${r.enabled ? "" : "opacity-50"}`} onClick={onToggle}>
+      <tr className={`border-t border-edge/60 hover:bg-panel2 cursor-pointer ${r.enabled ? "" : "opacity-50"}`} onClick={onToggle} aria-expanded={open} {...rowKeys(onToggle)}>
         <td className="px-3 py-1"><span className={`sev ${ALERT_SEV[r.severity] ?? ALERT_SEV.low!}`}>{r.severity}</span></td>
         <td className="px-3 py-1">{r.title}{!r.enabled && <span className="text-dim"> (switched off)</span>}</td>
         <td className="px-3 py-1 text-dim">{r.platform}</td>
@@ -146,7 +149,7 @@ function RuleRow({ r, open, onToggle, onTry }: { r: Rule; open: boolean; onToggl
         <td className="px-3 py-1 font-mono text-dim truncate max-w-0">{r.nist.join(", ")}</td>
       </tr>
       {open && (
-        <tr className="bg-panel2/50">
+        <tr className="bg-panel2/50" tabIndex={-1}>
           <td />
           <td colSpan={4} className="px-3 py-2 text-[12px] space-y-1">
             <div><span className="text-dim">Matches </span><span className="font-mono break-words">{r.matches}</span></div>
@@ -234,6 +237,7 @@ function TrialDrawer({ ruleId, title, onClose }: { ruleId?: string; title: strin
   const [res, setRes] = useState<Tried | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const panel = usePanelFocus();
   async function run() {
     setBusy(true);
     setErr(null);
@@ -258,7 +262,7 @@ function TrialDrawer({ ruleId, title, onClose }: { ruleId?: string; title: strin
   }, [onClose]);
   return (
     <div className="fixed inset-0 z-20 flex justify-end bg-black/30" onClick={onClose}>
-      <div className="w-[760px] max-w-full h-full bg-panel border-l border-edge overflow-auto" onClick={(e) => e.stopPropagation()}>
+      <div className="w-[760px] max-w-full h-full bg-panel border-l border-edge overflow-auto" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" ref={panel} tabIndex={-1}>
         <div className="flex items-center justify-between px-4 h-12 border-b border-edge">
           <span className="font-semibold truncate">{title}</span>
           <button className="tab" onClick={onClose} aria-label="Close">✕</button>

@@ -206,6 +206,61 @@ public sealed class MessageReader(string connectionString) : IMessageReader
         return rows;
     }
 
+    /// <summary>
+    /// How many messages a search matches in all (the same filters as <see cref="SearchAsync"/>). Counting
+    /// can take long over many days, so it gives up after <paramref name="seconds"/> and returns null.
+    /// </summary>
+    public async Task<long?> SearchCountAsync(
+        string? hostname, string? sourceIp, short? minSeverity, int? eventId, string? text,
+        DateTimeOffset? since, DateTimeOffset? until, int seconds, CancellationToken ct)
+    {
+        var where = BuildFilter(hostname, minSeverity, eventId, text);
+        var extra = new List<string>();
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        if (!string.IsNullOrWhiteSpace(sourceIp) && System.Net.IPAddress.TryParse(sourceIp.Trim(), out var ip))
+        {
+            extra.Add("source_ip = @sip");
+            cmd.Parameters.AddWithValue("sip", ip);
+        }
+        if (since is not null)
+        {
+            extra.Add("received_at >= @since");
+            cmd.Parameters.AddWithValue("since", since.Value.UtcDateTime);
+        }
+        if (until is not null)
+        {
+            extra.Add("received_at < @until");
+            cmd.Parameters.AddWithValue("until", until.Value.UtcDateTime);
+        }
+        if (extra.Count > 0)
+        {
+            where = (where.Length == 0 ? "WHERE " : where + " AND ") + string.Join(" AND ", extra);
+        }
+        cmd.CommandText = $"SELECT count(*) FROM syslog.messages {where}";
+        if (!string.IsNullOrWhiteSpace(hostname)) cmd.Parameters.AddWithValue("hostname", hostname);
+        if (minSeverity is not null) cmd.Parameters.AddWithValue("minseverity", minSeverity.Value);
+        if (eventId is not null) cmd.Parameters.AddWithValue("eventid", eventId.Value);
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            cmd.Parameters.AddWithValue("textlike", "%" + LikeEscape(text) + "%");
+            if (HasWords(text))
+            {
+                cmd.Parameters.AddWithValue("textq", text);
+            }
+        }
+        cmd.CommandTimeout = Math.Clamp(seconds, 1, 60);
+        try
+        {
+            return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) ?? 0L, System.Globalization.CultureInfo.InvariantCulture);
+        }
+        catch (NpgsqlException e) when (e.InnerException is TimeoutException || e.SqlState == "57014")
+        {
+            return null;
+        }
+    }
+
     /// <summary>What one sender sent just before and after a message (same address), oldest first.</summary>
     public async Task<IReadOnlyList<MessageDto>> AroundAsync(long id, DateTimeOffset receivedAt, string sourceIp, int each, CancellationToken ct)
     {

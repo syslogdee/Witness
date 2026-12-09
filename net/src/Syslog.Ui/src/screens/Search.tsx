@@ -3,6 +3,7 @@ import { gql, saveBlob } from "../api/client";
 import { MESSAGE_FIELDS, rowTint, SEVERITY_CLASS, SEVERITY_LABELS, type Message } from "../api/types";
 import { MessageDetail } from "../components/MessageDetail";
 import { StateSlot } from "../components/StateSlot";
+import { excerpt, Highlight, rowKeys, SortTh, useSort } from "../components/Table";
 import { useAliases } from "../state/Aliases";
 import { dt, fromInput, loadFilters, saveFilters } from "../state/prefs";
 
@@ -28,6 +29,9 @@ export function Search({ preset }: { preset?: Partial<Filters> | null }) {
   const [more, setMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<Message | null>(null);
+  const [total, setTotal] = useState<number | null | undefined>(undefined);     // undefined: counting; null: took too long
+  const { sorted, sort, toggle } = useSort(rows, (m: Message, k: "received" | "sender" | "name" | "severity") =>
+    k === "received" ? m.receivedAt : k === "sender" ? m.sourceIp : k === "name" ? nameOf(m.sourceIp, m.hostname) : m.severity);
   useEffect(() => saveFilters("search", f), [f]);
   useEffect(() => { if (preset) void run(f, false); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
   const set = (k: keyof Filters) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
@@ -49,12 +53,22 @@ export function Search({ preset }: { preset?: Partial<Filters> | null }) {
     searchMessages(text:$text, hostname:$hostname, sourceIp:$sourceIp, minSeverity:$minSeverity, eventId:$eventId, since:$since, until:$until,
                    first:$first, beforeId:$beforeId, beforeReceived:$beforeReceived){ ${MESSAGE_FIELDS} } }`;
 
+  const COUNT = `query($text:String,$hostname:String,$sourceIp:String,$minSeverity:Short,$eventId:Int,$since:DateTime,$until:DateTime){
+    searchMessagesCount(text:$text, hostname:$hostname, sourceIp:$sourceIp, minSeverity:$minSeverity, eventId:$eventId, since:$since, until:$until) }`;
+
   async function run(q: Filters, append: boolean) {
     if (q.eventId.trim() && !/^\d+$/.test(q.eventId.trim())) { setError("Event ID must be a number"); return; }
     setLoading(true);
     setError(null);
     try {
-      const d = await gql<{ searchMessages: Message[] }>(QUERY, vars(q, append ? rows[rows.length - 1] : undefined));
+      const v = vars(q, append ? rows[rows.length - 1] : undefined);
+      if (!append) {
+        // The total is counted on the side: the first page shows at once, the count when it is ready.
+        setTotal(undefined);
+        const { first: _f, beforeId: _b, beforeReceived: _r, ...filters } = v;
+        gql<{ searchMessagesCount: number | null }>(COUNT, filters).then((c) => setTotal(c.searchMessagesCount)).catch(() => setTotal(null));
+      }
+      const d = await gql<{ searchMessages: Message[] }>(QUERY, v);
       setRows(append ? [...rows, ...d.searchMessages] : d.searchMessages);
       setMore(d.searchMessages.length === PAGE);
       setRan(q);
@@ -68,7 +82,7 @@ export function Search({ preset }: { preset?: Partial<Filters> | null }) {
   function exportCsv() {
     const esc = (v: unknown) => { const s = v === null || v === undefined ? "" : String(v); return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
     const head = "received_at,source_ip,hostname,severity,facility,app_name,event_id,message";
-    const lines = rows.map((m) => [m.receivedAt, m.sourceIp, m.hostname, m.severity, m.facility, m.appName, m.eventId, m.message].map(esc).join(","));
+    const lines = sorted.map((m) => [m.receivedAt, m.sourceIp, m.hostname, m.severity, m.facility, m.appName, m.eventId, m.message].map(esc).join(","));
     saveBlob(new Blob(["﻿" + [head, ...lines].join("\r\n")], { type: "text/csv" }), `witness_search_${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.csv`);
   }
 
@@ -97,7 +111,13 @@ export function Search({ preset }: { preset?: Partial<Filters> | null }) {
         <button className="btn btn-primary" type="submit" disabled={loading}>Search</button>
         <button className="btn" type="button" onClick={() => { setF(EMPTY); setRows([]); setRan(null); }}>Clear</button>
         <span className="flex-1" />
-        {rows.length > 0 && <span className="text-[12px] text-dim">{rows.length.toLocaleString()}{more ? "+" : ""} messages</span>}
+        {rows.length > 0 && (
+          <span className="text-[12px] text-dim">
+            {total === undefined ? `${rows.length.toLocaleString()}${more ? "+" : ""} messages, counting…`
+              : total === null ? `${rows.length.toLocaleString()}${more ? "+" : ""} shown (too many to count quickly)`
+              : total > rows.length ? `${rows.length.toLocaleString()} of ${total.toLocaleString()} messages` : `${total.toLocaleString()} message${total === 1 ? "" : "s"}`}
+          </span>
+        )}
         {rows.length > 0 && <button className="btn" type="button" onClick={exportCsv}>Export CSV</button>}
       </form>
 
@@ -112,21 +132,21 @@ export function Search({ preset }: { preset?: Partial<Filters> | null }) {
             <table className="w-full text-[12px] font-mono border-collapse">
               <thead className="sticky top-0 bg-panel2 text-dim">
                 <tr className="text-left">
-                  <th className="px-3 py-1.5 font-normal w-[160px]">received</th>
-                  <th className="px-3 py-1.5 font-normal w-[110px]">sender</th>
-                  <th className="px-3 py-1.5 font-normal w-[130px]">name</th>
-                  <th className="px-3 py-1.5 font-normal w-[90px]">severity</th>
+                  <SortTh k="received" sort={sort} toggle={toggle} desc className="w-[160px]">received</SortTh>
+                  <SortTh k="sender" sort={sort} toggle={toggle} className="w-[110px]">sender</SortTh>
+                  <SortTh k="name" sort={sort} toggle={toggle} className="w-[130px]">name</SortTh>
+                  <SortTh k="severity" sort={sort} toggle={toggle} className="w-[90px]">severity</SortTh>
                   <th className="px-3 py-1.5 font-normal">message</th>
                 </tr>
               </thead>
               <tbody>
-                {rows.map((m) => (
-                  <tr key={m.id} className={`border-t border-edge/60 hover:bg-panel2 cursor-pointer ${rowTint(m.severity)}`} onClick={() => setSel(m)}>
+                {sorted.map((m) => (
+                  <tr key={m.id} className={`border-t border-edge/60 hover:bg-panel2 cursor-pointer ${rowTint(m.severity)}`} onClick={() => setSel(m)} {...rowKeys(() => setSel(m))}>
                     <td className="px-3 py-1 whitespace-nowrap text-dim">{dt(m.receivedAt)}</td>
                     <td className="px-3 py-1">{m.sourceIp ?? ""}</td>
                     <td className="px-3 py-1 truncate max-w-0">{nameOf(m.sourceIp, m.hostname)}</td>
                     <td className="px-3 py-1">{m.severity !== null && <span className={`sev ${SEVERITY_CLASS[m.severity] ?? SEVERITY_CLASS[7]!}`}>{SEVERITY_LABELS[m.severity]}</span>}</td>
-                    <td className="px-3 py-1 truncate max-w-0">{m.message.split("\n")[0]}</td>
+                    <td className="px-3 py-1 truncate max-w-0"><Highlight text={excerpt(m.message, ran?.text)} phrase={ran?.text} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -134,13 +154,14 @@ export function Search({ preset }: { preset?: Partial<Filters> | null }) {
             {more && (
               <div className="p-3 text-center">
                 <button className="btn" disabled={loading} onClick={() => void run(ran!, true)}>{loading ? "Loading…" : "Load older"}</button>
+                {sort && <div className="text-dim text-[11px] mt-1">Sorting covers the messages loaded so far.</div>}
               </div>
             )}
           </div>
         )}
       </StateSlot>
 
-      {sel && <MessageDetail m={sel} onClose={() => setSel(null)}
+      {sel && <MessageDetail m={sel} phrase={ran?.text} onClose={() => setSel(null)}
         onSearchSender={(ip) => { const q = { ...f, ip, host: "" }; setSel(null); setF(q); void run(q, false); }} />}
     </div>
   );

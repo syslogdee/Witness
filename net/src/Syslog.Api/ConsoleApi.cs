@@ -302,6 +302,13 @@ public sealed class ConsoleQueries
         DateTimeOffset? since = null, DateTimeOffset? until = null, int first = 200, long? beforeId = null, DateTimeOffset? beforeReceived = null)
         => await reader.SearchAsync(hostname, sourceIp, minSeverity, eventId, text, since, until, first, beforeId, beforeReceived, ct).ConfigureAwait(false);
 
+    /// <summary>How many messages the search matches in all; null when counting took longer than 8 seconds.</summary>
+    [Authorize(Scopes.MessagesRead)]
+    public async Task<long?> SearchMessagesCount([Service] MessageReader reader, CancellationToken ct,
+        string? hostname = null, string? sourceIp = null, short? minSeverity = null, int? eventId = null, string? text = null,
+        DateTimeOffset? since = null, DateTimeOffset? until = null)
+        => await reader.SearchCountAsync(hostname, sourceIp, minSeverity, eventId, text, since, until, 8, ct).ConfigureAwait(false);
+
     [Authorize(Scopes.MessagesRead)]
     public async Task<IReadOnlyList<MessageDto>> MessagesAround([Service] MessageReader reader,
         long id, DateTimeOffset receivedAt, string sourceIp, int each = 20, CancellationToken ct = default)

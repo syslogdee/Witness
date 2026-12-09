@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { canAct, fetchFile, gql, saveBlob } from "../api/client";
 import type { Report } from "../api/types";
 import { StateSlot } from "../components/StateSlot";
@@ -8,6 +8,36 @@ import { dt } from "../state/prefs";
  * The saved report is never changed (its SHA-256 is on record), so a packet made before its sign-off has
  * blank "Reviewed by" and "Date reviewed" lines. On screen only, those are filled from the sign-off record.
  */
+/** One button for every file of the report: the page itself, the CSVs and the checksum. */
+function Downloads({ files, onPick }: { files: { name: string; bytes: number }[]; onPick: (name: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    window.addEventListener("mousedown", away);
+    window.addEventListener("keydown", esc);
+    return () => { window.removeEventListener("mousedown", away); window.removeEventListener("keydown", esc); };
+  }, [open]);
+  if (files.length === 0) return null;
+  return (
+    <div className="relative" ref={box}>
+      <button className="btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>↓ Downloads ({files.length}) ▾</button>
+      {open && (
+        <div className="absolute z-10 mt-1 left-0 min-w-[320px] card shadow-lg py-1" role="menu">
+          {files.map((f) => (
+            <button key={f.name} role="menuitem" className="w-full text-left px-3 py-1.5 hover:bg-panel2 flex justify-between gap-4 text-[12px]"
+              onClick={() => { setOpen(false); onPick(f.name); }}>
+              <span className="font-mono">{f.name}</span><span className="text-dim">{f.bytes < 1024 ? `${f.bytes} B` : `${(f.bytes / 1024).toFixed(0)} KB`}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function withReview(html: string, r: Report): string {
   if (!r.review) return html;
   const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -124,17 +154,14 @@ export function Reports() {
           <>
             <div className="shrink-0 border-b border-edge px-3 py-2 text-[12px] space-y-2">
               <div className="flex flex-wrap items-center gap-2">
-                {sel.files.map((f) => (
-                  <button key={f.name} className={`btn ${viewing === f.name ? "border-accent" : ""}`}
-                    onClick={() => void (f.name.endsWith(".html") ? view(sel, f.name) : download(sel, f.name))}
-                    title={f.name.endsWith(".html") ? "Show here" : "Download"}>
-                    {f.name.endsWith(".html") ? "View" : "↓"} {f.name}
-                    <span className="text-dim">{(f.bytes / 1024).toFixed(0)} KB</span>
+                {sel.files.filter((f) => f.name.endsWith(".html")).map((f) => (
+                  <button key={f.name} className={`btn ${viewing === f.name ? "border-accent" : ""}`} onClick={() => void view(sel, f.name)}>
+                    View {f.name}
                   </button>
                 ))}
-                {html && viewing && (
-                  <button className="btn" onClick={() => void download(sel, viewing)}>↓ Save page</button>
-                )}
+                <Downloads files={sel.files} onPick={(name) => void download(sel, name)} />
+                <span className="flex-1" />
+                {sel.sha256 && <span className="text-dim font-mono truncate max-w-[50%]" title={`SHA-256 of the report page: ${sel.sha256}`}>SHA-256 {sel.sha256.slice(0, 16)}…</span>}
               </div>
               {sel.error && <div className="text-danger">{sel.error}</div>}
               {fileError && <div className="text-danger">{fileError}</div>}
@@ -149,7 +176,6 @@ export function Reports() {
                   <button className="btn btn-primary" disabled={busy} onClick={() => void sign(sel)}>Sign off this week</button>
                 </div>
               ) : sel.status === "done" ? <div className="text-warn">Waiting for an operator or admin to sign off.</div> : null)}
-              {sel.sha256 && <div className="text-dim font-mono truncate" title="SHA-256 of the report page">SHA-256 {sel.sha256}</div>}
             </div>
             <div className="flex-1 min-h-0 bg-white">
               {html ? (
