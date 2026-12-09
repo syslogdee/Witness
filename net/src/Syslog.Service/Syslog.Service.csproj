@@ -12,10 +12,11 @@
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
   </PropertyGroup>
   <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" />
-    <PackageReference Include="Microsoft.Extensions.Hosting" />
     <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" />
-    <PackageReference Include="Microsoft.Extensions.Logging.EventLog" />
     <PackageReference Include="Serilog.Extensions.Hosting" />
     <PackageReference Include="Serilog.Sinks.File" />
   </ItemGroup>
@@ -26,6 +27,7 @@
     <ProjectReference Include="../Syslog.Reports/Syslog.Reports.csproj" />
     <ProjectReference Include="../Syslog.Routing/Syslog.Routing.csproj" />
     <ProjectReference Include="..\Syslog.Ops\Syslog.Ops.csproj" />
+    <ProjectReference Include="../Syslog.Api/Syslog.Api.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />

@@ -1,10 +1,8 @@
 using Microsoft.Extensions.Configuration;
 using Syslog.Api;
 
-// Standalone read-only API host: WitnessApi.exe
-//   reads appsettings.json, binds "Api", and serves /token, /graphql, /healthz.
-// In production it can also be hosted inside the collector service; this exe exists so the
-// API can be run and tested on its own.
+// Standalone API host, for development: reads appsettings.json, binds "Api", and serves /token,
+// /graphql, /healthz and the console. In production the Witness service hosts the same thing.
 
 var baseDir = AppContext.BaseDirectory;
 var config = new ConfigurationBuilder()
@@ -19,19 +17,14 @@ if (!options.Enabled)
     Console.Error.WriteLine("Api:Enabled is false in appsettings.json — nothing to do.");
     return 0;
 }
-if (string.IsNullOrWhiteSpace(options.JwtSecret) || options.JwtSecret.Length < 32)
-{
-    Console.Error.WriteLine("Api:JwtSecret must be set to at least 32 characters when the API is enabled.");
-    return 2;
-}
 var connectionString = options.ConnectionString;
 if (string.IsNullOrWhiteSpace(connectionString))
 {
-    connectionString = config["Store:ConnectionString"] ?? "";
+    connectionString = config["Database:ConnectionString"] ?? "";
 }
 if (string.IsNullOrWhiteSpace(connectionString))
 {
-    Console.Error.WriteLine("No database connection: set Api:ConnectionString or Store:ConnectionString.");
+    Console.Error.WriteLine("No database connection: set Api:ConnectionString or Database:ConnectionString.");
     return 3;
 }
 

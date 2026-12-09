@@ -13,11 +13,11 @@ public sealed class MessagePollerTests
         public List<MessageDto> Queue = [];
         public long LastAfter = -1;
 
-        public Task<long> MaxMessageIdAsync(CancellationToken ct) => Task.FromResult(Max);
-        public Task<IReadOnlyList<MessageDto>> MessagesAfterIdAsync(long afterId, int limit, CancellationToken ct)
+        public Task<(DateTimeOffset At, long Id)> LatestPositionAsync(CancellationToken ct) => Task.FromResult((DateTimeOffset.UnixEpoch, Max));
+        public Task<IReadOnlyList<MessageDto>> MessagesAfterAsync(DateTimeOffset at, long afterId, int limit, CancellationToken ct)
         {
             LastAfter = afterId;
-            var rows = Queue.Where(m => m.Id > afterId).Take(limit).ToList();
+            var rows = Queue.Where(m => (m.ReceivedAt, m.Id).CompareTo((at, afterId)) > 0).OrderBy(m => m.ReceivedAt).ThenBy(m => m.Id).Take(limit).ToList();
             return Task.FromResult<IReadOnlyList<MessageDto>>(rows);
         }
         public Task<IReadOnlyList<MessageDto>> QueryAsync(string? h, short? s, int? e, string? t, int limit, long? b, DateTimeOffset? br, CancellationToken ct)

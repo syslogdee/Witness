@@ -302,6 +302,10 @@ public static class Upgrade
             }
             var dest = Path.Combine(target, rel);
             Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            if (rel.Equals("routes.json", StringComparison.OrdinalIgnoreCase) && File.Exists(dest))
+            {
+                continue;                       // the site's routing rules: never replaced
+            }
             if (rel.Equals("watchlist.json", StringComparison.OrdinalIgnoreCase) && File.Exists(dest)
                 && !ShippedWatchlists.Contains(Sha(dest)) && Sha(dest) != Sha(f))
             {

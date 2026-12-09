@@ -6,11 +6,42 @@ public sealed class ApiOptions
     /// <summary>Turn the API listener on. When false, nothing is served and nothing binds.</summary>
     public bool Enabled { get; set; }
 
-    /// <summary>Comma-separated prefixes, e.g. "http://127.0.0.1:8080" or "https://0.0.0.0:8443".</summary>
+    /// <summary>
+    /// Comma-separated prefixes, e.g. "http://127.0.0.1:8080" or "https://0.0.0.0:8443". Plain
+    /// http is refused on anything but this machine (127.0.0.1, localhost, ::1): passwords and
+    /// tokens would cross the network unencrypted. https needs a certificate (below).
+    /// </summary>
     public string Urls { get; set; } = "http://127.0.0.1:8080";
 
-    /// <summary>HMAC secret for minting/validating bearer tokens. Must be >= 32 chars when API is on.</summary>
+    /// <summary>Only for a test bench: allow plain http on a network address.</summary>
+    public bool AllowInsecureHttp { get; set; }
+
+    /// <summary>The certificate for https: a thumbprint in the machine store (LocalMachine\My) ...</summary>
+    public string CertificateThumbprint { get; set; } = "";
+
+    /// <summary>... or a .pfx file and its password (console setup makes one if none is given).</summary>
+    public string CertificatePfx { get; set; } = "";
+
+    public string CertificatePfxPassword { get; set; } = "";
+
+    /// <summary>
+    /// Optional fixed key for signing tokens (at least 32 characters). Leave empty: a random key
+    /// is generated on first start and kept in SigningKeyFile. It is never the bootstrap secret.
+    /// </summary>
     public string JwtSecret { get; set; } = "";
+
+    /// <summary>Where the generated signing key is kept (relative = the data folder).</summary>
+    public string SigningKeyFile { get; set; } = "api-signing.key";
+
+    /// <summary>
+    /// A one-time secret that may mint an Admin token at /token, for automation or a first run
+    /// without console setup. Used only when AllowBootstrapAdmin is true, it is at least 16
+    /// characters, and no enabled Admin account exists yet.
+    /// </summary>
+    public string BootstrapSecret { get; set; } = "";
+
+    /// <summary>The built web console (index.html and assets), relative = the program folder.</summary>
+    public string ConsoleDirectory { get; set; } = "console";
 
     public string Issuer { get; set; } = "witness";
     public string Audience { get; set; } = "witness-api";
@@ -21,17 +52,14 @@ public sealed class ApiOptions
     /// <summary>Message page size cap for queries.</summary>
     public int MaxPageSize { get; set; } = 500;
 
-    /// <summary>Database connection (reader role). When empty, taken from Store:ConnectionString.</summary>
+    /// <summary>Database connection. When empty, the service's Database:ConnectionString.</summary>
     public string ConnectionString { get; set; } = "";
 
-    /// <summary>Where the users file lives. Defaults beside the exe: users.json.</summary>
+    /// <summary>Where the users file lives (relative = the data folder, which the service can write).</summary>
     public string UsersFile { get; set; } = "users.json";
 
-    /// <summary>
-    /// Allow the bootstrap secret (Api:JwtSecret) to mint an Admin token at /token. Intended for
-    /// first-run and headless automation only; turn off once real users exist.
-    /// </summary>
-    public bool AllowBootstrapAdmin { get; set; } = true;
+    /// <summary>Allow BootstrapSecret (see above). Off by default; never works once an Admin exists.</summary>
+    public bool AllowBootstrapAdmin { get; set; }
 
     /// <summary>Path to the routing catalog the API edits (empty = Routing:CatalogFile).</summary>
     public string RoutesFile { get; set; } = "";

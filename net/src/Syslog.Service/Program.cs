@@ -23,6 +23,7 @@ using Syslog.Verify;
 // SyslogServer.exe watchlist       check watchlist.json and write WATCHLIST.md beside it
 // SyslogServer.exe review [sign --by "Name" [--note "text"]]   weekly packets and their sign-off (AU-6)
 // SyslogServer.exe alerts [N] | alerts open | alerts test | alerts ack <id|all> --by "Name" [--note "text"]
+// SyslogServer.exe console setup [--port 8443]   (as administrator) the web console: certificate, firewall, first admin
 // SyslogServer.exe notifier install|uninstall   (as administrator) Witness Notifier at sign-in for every user
 // SyslogServer.exe hostlogs [status | write | seal YYYY-MM-DD [to YYYY-MM-DD]]   per-host daily log files
 // SyslogServer.exe upgrade         (as administrator, from the unzipped new release) the whole upgrade
@@ -131,6 +132,14 @@ async Task<int?> RunCommandAsync()
         case "watchlist":
             return Commands.WatchlistCheck(settings);
 
+        case "console":
+            if (args.Length > 1 && args[1].Equals("setup", StringComparison.OrdinalIgnoreCase))
+            {
+                return ConsoleSetup.Run(settings, args.Skip(2).ToArray());
+            }
+            Console.WriteLine("Usage: SyslogServer.exe console setup [--port 8443]");
+            return 2;
+
         case "notifier":
             return OpsCommands.Notifier(args.Skip(1).ToArray());
 
@@ -162,7 +171,7 @@ async Task<int?> RunCommandAsync()
             return null;
 
         default:
-            Console.WriteLine($"Unknown command \"{args[0]}\". Commands: check, selftest, verify-db, send-test, loadtest, compare, replay, report, test-email, watchlist, backup, health, review, alerts, notifier, hostlogs, upgrade, install, uninstall, version");
+            Console.WriteLine($"Unknown command \"{args[0]}\". Commands: check, selftest, verify-db, send-test, loadtest, compare, replay, report, test-email, watchlist, backup, health, review, alerts, notifier, console, hostlogs, upgrade, install, uninstall, version");
             return 2;
     }
 }
@@ -194,5 +203,6 @@ builder.Services.AddHostedService<BackupScheduler>();
 builder.Services.AddHostedService<HealthService>();
 builder.Services.AddHostedService<HostLogService>();
 builder.Services.AddHostedService<AlertService>();
+builder.Services.AddHostedService<ApiService>();
 await builder.Build().RunAsync();
 return Environment.ExitCode;

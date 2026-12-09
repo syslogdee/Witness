@@ -10,14 +10,48 @@ namespace Syslog.Api;
 /// Windows service can host it in-process and so it can be integration-tested.</summary>
 public static class ApiHost
 {
-    public static WebApplication Build(string[] args, ApiOptions options, string connectionString, string routesPath)
+    /// <summary>
+    /// The listening addresses, checked: plain http only on this machine (unless AllowInsecureHttp),
+    /// and https only with a certificate. Throws with a plain-words reason otherwise.
+    /// </summary>
+    public static string[] CheckUrls(ApiOptions options, bool haveCertificate)
     {
-        var builder = WebApplication.CreateBuilder(args);
-        builder.WebHost.UseUrls(options.Urls.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+        ArgumentNullException.ThrowIfNull(options);
+        var urls = options.Urls.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var u in urls)
+        {
+            if (!Uri.TryCreate(u.Replace("://*", "://0.0.0.0", StringComparison.Ordinal).Replace("://+", "://0.0.0.0", StringComparison.Ordinal), UriKind.Absolute, out var uri))
+            {
+                throw new InvalidOperationException($"Api:Urls: \"{u}\" is not an address");
+            }
+            var local = uri.IsLoopback || uri.Host is "localhost";
+            if (uri.Scheme == Uri.UriSchemeHttp && !local && !options.AllowInsecureHttp)
+            {
+                throw new InvalidOperationException($"Api:Urls: {u} would send passwords and tokens unencrypted over the network. Use https (SyslogServer.exe console setup does it), or http only on 127.0.0.1.");
+            }
+            if (uri.Scheme == Uri.UriSchemeHttps && !haveCertificate)
+            {
+                throw new InvalidOperationException($"Api:Urls: {u} needs a certificate: set Api:CertificateThumbprint or Api:CertificatePfx (SyslogServer.exe console setup does it).");
+            }
+        }
+        return urls;
+    }
 
-        var tokens = new TokenService(options);
-        var users = new UserStore(ResolvePath(options.UsersFile));
-        var throttle = new LoginThrottle(options.Login, AppContext.BaseDirectory);
+    public static WebApplication Build(string[] args, ApiOptions options, string connectionString, string routesPath,
+                                       string? dataDirectory = null, System.Security.Cryptography.X509Certificates.X509Certificate2? certificate = null)
+    {
+        var dataDir = dataDirectory ?? AppContext.BaseDirectory;
+        string InData(string file) => System.IO.Path.IsPathRooted(file) ? file : System.IO.Path.Combine(dataDir, file);
+        var builder = WebApplication.CreateBuilder(args);
+        builder.WebHost.UseUrls(CheckUrls(options, certificate is not null));
+        if (certificate is not null)
+        {
+            builder.WebHost.ConfigureKestrel(k => k.ConfigureHttpsDefaults(h => h.ServerCertificate = certificate));
+        }
+
+        var tokens = new TokenService(options, TokenService.LoadOrCreateKey(options, InData(options.SigningKeyFile)));
+        var users = new UserStore(InData(options.UsersFile));
+        var throttle = new LoginThrottle(options.Login, dataDir);
         builder.Services.AddSingleton(options);
         builder.Services.AddSingleton(tokens);
         builder.Services.AddSingleton(users);
@@ -78,6 +112,19 @@ builder.Services.AddSingleton(new SystemEventWriter(connectionString));
         builder.Services.AddHostedService<MessagePoller>();
 
         var app = builder.Build();
+        app.Use(async (ctx, next) =>
+        {
+            var h = ctx.Response.Headers;
+            h["X-Content-Type-Options"] = "nosniff";
+            h["X-Frame-Options"] = "DENY";
+            h["Referrer-Policy"] = "no-referrer";
+            h["Content-Security-Policy"] = "default-src 'self'; connect-src 'self' ws: wss:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'";
+            if (ctx.Request.IsHttps)
+            {
+                h["Strict-Transport-Security"] = "max-age=31536000";
+            }
+            await next(ctx).ConfigureAwait(false);
+        });
         app.UseWebSockets();
         app.UseAuthentication();
         app.UseAuthorization();
@@ -87,13 +134,24 @@ builder.Services.AddSingleton(new SystemEventWriter(connectionString));
         app.MapGraphQL("/graphql").RequireAuthorization();
         app.MapGet("/healthz", () => Results.Ok(new { status = "ok", utc = DateTimeOffset.UtcNow }));
 
+        // The web console: the built pages, and index.html for every other path (its own routing).
+        var console = System.IO.Path.IsPathRooted(options.ConsoleDirectory) ? options.ConsoleDirectory
+            : System.IO.Path.Combine(AppContext.BaseDirectory, options.ConsoleDirectory);
+        if (System.IO.File.Exists(System.IO.Path.Combine(console, "index.html")))
+        {
+            var files = new Microsoft.Extensions.FileProviders.PhysicalFileProvider(console);
+            app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = files });
+            app.UseStaticFiles(new StaticFileOptions { FileProvider = files });
+            app.MapFallbackToFile("index.html", new StaticFileOptions { FileProvider = files });
+        }
+
         return app;
     }
 
     private static void MapTokenEndpoint(WebApplication app, ApiOptions options, TokenService tokens, UserStore users, LoginThrottle throttle, SystemEventWriter sys)
     {
         // POST /token { "username": "...", "password": "..." }  -> bearer with that user's scopes
-        // POST /token { "secret": "<Api:JwtSecret>" }            -> bootstrap Admin (if enabled)
+        // POST /token { "secret": "<Api:BootstrapSecret>" }       -> bootstrap Admin (only if enabled, 16+ characters, and no Admin exists yet)
         // Returning the bearer here keeps the password/secret out of the browser's long-term state.
         app.MapPost("/token", async (HttpContext ctx) =>
         {
@@ -121,7 +179,9 @@ builder.Services.AddSingleton(new SystemEventWriter(connectionString));
                 {
                     return TooMany(ctx, retry, reason);
                 }
-                if (options.AllowBootstrapAdmin && CryptoEquals(secret, options.JwtSecret))
+                var bootstrapOpen = options.AllowBootstrapAdmin && options.BootstrapSecret.Length >= 16
+                                    && !users.Users.Any(u => u.Enabled && u.Role == UserRole.Admin);
+                if (bootstrapOpen && CryptoEquals(secret, options.BootstrapSecret))
                 {
                     throttle.Reset("bootstrap");
                     var adminToken = tokens.Issue("bootstrap", UserRole.Admin, Scopes.For(UserRole.Admin));
@@ -170,9 +230,6 @@ builder.Services.AddSingleton(new SystemEventWriter(connectionString));
         token_type = "Bearer",
         expires_in = options.TokenMinutes * 60,
     };
-
-    private static string ResolvePath(string file) =>
-        System.IO.Path.IsPathRooted(file) ? file : System.IO.Path.Combine(AppContext.BaseDirectory, file);
 
     private static bool CryptoEquals(string a, string b)
     {

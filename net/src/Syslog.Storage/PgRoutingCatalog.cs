@@ -18,7 +18,9 @@ public sealed class PgRoutingCatalog(string connectionString)
     {
         try
         {
-            using var conn = new NpgsqlConnection(connectionString);
+            // Short limits: this runs on the router's reload timer, and a database that is down
+            // should mean "keep the current rules", quickly.
+            using var conn = new NpgsqlConnection(new NpgsqlConnectionStringBuilder(connectionString) { Timeout = 5, CommandTimeout = 10, Pooling = false }.ConnectionString);
             conn.Open();
             using var cmd = conn.CreateCommand();
             cmd.CommandText = "SELECT id, name, enabled, rank, conditions, actions, flood, version FROM syslog.routing_rule ORDER BY rank, id";

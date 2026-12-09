@@ -25,6 +25,23 @@ public sealed class RoutingSettings
     /// </summary>
     public string[] AllowedPrograms { get; set; } = [];
 
+    /// <summary>
+    /// Actions waiting to run (e-mail, forward, webhook, programs, log files). When the queue is
+    /// full, further actions are dropped and counted, so a flood of matching messages can never
+    /// exhaust threads, sockets or processes or slow down collection.
+    /// </summary>
+    public int ActionQueueSize { get; set; } = 2000;
+
+    /// <summary>How many actions run at the same time.</summary>
+    public int ActionWorkers { get; set; } = 4;
+
+    /// <summary>
+    /// Default limit per rule and action type, for rules without their own flood setting: at
+    /// most this many e-mails, forwards, webhooks or program runs a minute (log files are not
+    /// limited). 0 = no limit.
+    /// </summary>
+    public int DefaultActionsPerMinute { get; set; } = 60;
+
     /// <summary>runprogram actions: milliseconds a spawned program may run before it is killed.</summary>
     public int RunProgramTimeoutMs { get; set; } = 60_000;
 
@@ -50,47 +67,124 @@ public sealed class RoutingSettings
 
 
 /// <summary>
-/// Executes a rule's actions against one message. Best-effort and non-blocking to ingestion:
-/// each action is fire-and-forget on the thread pool and every failure is logged, never thrown
-/// back to the listener. All I/O is bounded by <see cref="RoutingSettings.ForwardTimeoutMs"/>.
+/// Executes a rule's actions against one message without ever holding up collection: <see cref="Run"/>
+/// only decides and queues; a few workers run the queued actions. The queue is bounded and each
+/// rule's actions are rate-limited, so a flood of matching (possibly spoofed) messages costs at
+/// most a counted, logged drop. Every failure is logged, never thrown back to the listener.
 /// </summary>
-public sealed partial class ActionRunner(RoutingSettings settings, Syslog.Reports.EmailSettings email, ILogger<ActionRunner> log)
+public sealed partial class ActionRunner : IDisposable
 {
-    /// <summary>Runs the actions in order; returns true when a Stop action was reached.</summary>
-    public bool Run(IReadOnlyList<RouteAction> actions, SyslogRecord rec, string ruleId)
+    private readonly RoutingSettings settings;
+    private readonly Syslog.Reports.EmailSettings email;
+    private readonly ILogger<ActionRunner> log;
+    private readonly System.Threading.Channels.Channel<(RouteAction Action, SyslogRecord Rec, string RuleId)> _queue;
+    private readonly Task[] _workers;
+    private readonly FloodSuppressor _rate = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<string, object> _fileLocks = new(StringComparer.OrdinalIgnoreCase);
+    private long _dropped;
+    private long _rateLimited;
+    private long _lastDropLog;
+
+    public ActionRunner(RoutingSettings settings, Syslog.Reports.EmailSettings email, ILogger<ActionRunner> log)
+    {
+        this.settings = settings;
+        this.email = email;
+        this.log = log;
+        _queue = System.Threading.Channels.Channel.CreateBounded<(RouteAction, SyslogRecord, string)>(
+            new System.Threading.Channels.BoundedChannelOptions(Math.Max(10, settings.ActionQueueSize))
+            {
+                // Wait (not DropWrite): with Wait, TryWrite on a full queue returns false at once, so the
+                // drop is seen and counted; DropWrite would discard silently and still report success.
+                FullMode = System.Threading.Channels.BoundedChannelFullMode.Wait,
+                SingleWriter = false,
+                SingleReader = false,
+            });
+        _workers = Enumerable.Range(0, Math.Clamp(settings.ActionWorkers, 1, 32)).Select(_ => Task.Run(WorkAsync)).ToArray();
+    }
+
+    /// <summary>Actions dropped because the queue was full, and actions skipped by the per-rule limit.</summary>
+    public (long Dropped, long RateLimited) Counters => (Interlocked.Read(ref _dropped), Interlocked.Read(ref _rateLimited));
+
+    /// <summary>Queues the actions in order; returns true when a Stop action was reached.</summary>
+    public bool Run(IReadOnlyList<RouteAction> actions, SyslogRecord rec, string ruleId, bool ruleHasFloodLimit = false)
     {
         var stopped = false;
         foreach (var action in actions)
         {
-            switch (action.Type.ToLowerInvariant())
+            var type = action.Type.ToLowerInvariant();
+            switch (type)
             {
                 case "stop":
                     stopped = true;
-                    break;
-                case "logfile":
-                    _ = Task.Run(() => LogFile(action, rec, ruleId));
-                    break;
-                case "forward":
-                    _ = Task.Run(() => ForwardAsync(action, rec));
-                    break;
-                case "webhook":
-                    _ = Task.Run(() => WebhookAsync(action, rec));
-                    break;
-                case "email":
-                    _ = Task.Run(() => EmailAsync(action, rec, ruleId));
-                    break;
-                case "runprogram":
-                    _ = Task.Run(() => RunProgramAsync(action, rec, ruleId));
-                    break;
-                case "collect":
-                    _ = Task.Run(() => CollectAsync(action, rec, ruleId));
+                    continue;
+                case "logfile" or "forward" or "webhook" or "email" or "runprogram" or "collect":
                     break;
                 default:
                     Log.UnknownAction(log, action.Type, ruleId);
-                    break;
+                    continue;
+            }
+            if (type != "logfile" && !ruleHasFloodLimit && settings.DefaultActionsPerMinute > 0
+                && !_rate.TryAcquire(ruleId + "|" + type, settings.DefaultActionsPerMinute, TimeSpan.FromMinutes(1)))
+            {
+                Interlocked.Increment(ref _rateLimited);
+                continue;
+            }
+            if (!_queue.Writer.TryWrite((action, rec, ruleId)))
+            {
+                var n = Interlocked.Increment(ref _dropped);
+                var now = Environment.TickCount64;
+                var last = Interlocked.Read(ref _lastDropLog);
+                if (now - last > 60_000 && Interlocked.CompareExchange(ref _lastDropLog, now, last) == last)
+                {
+                    Log.QueueFull(log, n);
+                }
             }
         }
         return stopped;
+    }
+
+    private async Task WorkAsync()
+    {
+        await foreach (var (action, rec, ruleId) in _queue.Reader.ReadAllAsync().ConfigureAwait(false))
+        {
+            try
+            {
+                switch (action.Type.ToLowerInvariant())
+                {
+                    case "logfile":
+                        LogFile(action, rec, ruleId);
+                        break;
+                    case "forward":
+                        await ForwardAsync(action, rec).ConfigureAwait(false);
+                        break;
+                    case "webhook":
+                        await WebhookAsync(action, rec).ConfigureAwait(false);
+                        break;
+                    case "email":
+                        await EmailAsync(action, rec, ruleId).ConfigureAwait(false);
+                        break;
+                    case "runprogram":
+                        await RunProgramAsync(action, rec, ruleId).ConfigureAwait(false);
+                        break;
+                    case "collect":
+                        await CollectAsync(action, rec, ruleId).ConfigureAwait(false);
+                        break;
+                }
+            }
+#pragma warning disable CA1031 // a worker must survive any single action's failure
+            catch (Exception e)
+#pragma warning restore CA1031
+            {
+                Log.ActionFailed(log, action.Type, ruleId, e.Message);
+            }
+        }
+    }
+
+    /// <summary>Stops taking actions and gives the queued ones a few seconds to finish.</summary>
+    public void Dispose()
+    {
+        _queue.Writer.TryComplete();
+        Task.WaitAll(_workers, TimeSpan.FromSeconds(5));
     }
 
     private async Task EmailAsync(RouteAction action, SyslogRecord rec, string ruleId)
@@ -146,7 +240,8 @@ public sealed partial class ActionRunner(RoutingSettings settings, Syslog.Report
                 Log.ProgramNotAllowed(log, ruleId, action.Program!);
                 return;
             }
-            var psi = BuildLaunch(action.Program!, Template(action.Arguments, rec));
+            var psi = BuildLaunch(action.Program!, Template(action.Arguments, rec, action.Program!.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)));
+            AddEventEnvironment(psi, rec, ruleId);
             using var proc = System.Diagnostics.Process.Start(psi);
             if (proc is null)
             {
@@ -186,9 +281,10 @@ public sealed partial class ActionRunner(RoutingSettings settings, Syslog.Report
                 Log.ActionFailed(log, "collect", ruleId, "collector missing");
                 return;
             }
-            var dir = Path.GetFullPath(settings.CollectorsDirectory);
-            var program = Path.GetFullPath(action.Program!);
-            if (!program.StartsWith(dir, StringComparison.OrdinalIgnoreCase))
+            // Relative = the program folder (a service's working folder is System32).
+            var dir = Path.GetFullPath(settings.CollectorsDirectory, AppContext.BaseDirectory);
+            var program = Path.GetFullPath(action.Program!, dir);
+            if (!program.StartsWith(dir.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
             {
                 Log.ActionFailed(log, "collect", ruleId, $"collector must live under {settings.CollectorsDirectory}");
                 return;
@@ -205,7 +301,8 @@ public sealed partial class ActionRunner(RoutingSettings settings, Syslog.Report
                 return;
             }
 
-            var psi = BuildLaunch(program, Template(action.Arguments, rec));
+            var psi = BuildLaunch(program, Template(action.Arguments, rec, program.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase)));
+            AddEventEnvironment(psi, rec, ruleId);
             using var proc = System.Diagnostics.Process.Start(psi);
             if (proc is null)
             {
@@ -229,61 +326,136 @@ public sealed partial class ActionRunner(RoutingSettings settings, Syslog.Report
         }
     }
 
-    /// <summary>Substitutes {hostname} {sourceip} {eventid} {severity} {appname} {message} into a
-    /// command line. Values are quoted to keep one field one argument.</summary>
-    internal static string Template(string? template, SyslogRecord rec)
+    /// <summary>
+    /// Builds a program's arguments from a rule's template. The template (written by an
+    /// administrator) is split into arguments first, honouring double quotes; only then are
+    /// {hostname} {sourceip} {eventid} {severity} {appname} {message} replaced inside each one.
+    /// Message content (which a sender controls) therefore always stays inside its own argument,
+    /// whatever quotes or backslashes it holds; arguments are passed to the program one by one,
+    /// never as a command line. For a PowerShell script, a substituted value that starts with "-"
+    /// gets a leading space, so it cannot be taken for a parameter name.
+    /// </summary>
+    internal static List<string> Template(string? template, SyslogRecord rec, bool powershell = false)
     {
-        if (string.IsNullOrEmpty(template))
+        var args = new List<string>();
+        if (string.IsNullOrWhiteSpace(template))
         {
-            return "";
+            return args;
         }
-        return template
-            .Replace("{hostname}", Quote(rec.Hostname))
-            .Replace("{sourceip}", Quote(rec.SourceIp))
-            .Replace("{eventid}", Quote(rec.EventId?.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-            .Replace("{severity}", Quote(rec.Severity?.ToString(System.Globalization.CultureInfo.InvariantCulture)))
-            .Replace("{appname}", Quote(rec.AppName))
-            .Replace("{message}", Quote(rec.Message));
+        foreach (var token in Split(template))
+        {
+            var hasField = token.Contains('{', StringComparison.Ordinal);
+            var value = token
+                .Replace("{hostname}", rec.Hostname ?? "", StringComparison.Ordinal)
+                .Replace("{sourceip}", rec.SourceIp ?? "", StringComparison.Ordinal)
+                .Replace("{eventid}", rec.EventId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", StringComparison.Ordinal)
+                .Replace("{severity}", rec.Severity?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "", StringComparison.Ordinal)
+                .Replace("{appname}", rec.AppName ?? "", StringComparison.Ordinal)
+                .Replace("{message}", rec.Message ?? "", StringComparison.Ordinal)
+                .Replace("\0", " ", StringComparison.Ordinal);
+            if (powershell && hasField && value.StartsWith('-'))
+            {
+                value = " " + value;
+            }
+            args.Add(value);
+        }
+        return args;
     }
 
-    private static string Quote(string? value) => "\"" + (value ?? "").Replace("\"", "'", StringComparison.Ordinal) + "\"";
-
-    /// <summary>Builds the launch info for a program. On Windows, a .ps1 is run through
-    /// powershell.exe -File (a script is not directly executable); anything else is run directly.</summary>
-    internal static System.Diagnostics.ProcessStartInfo BuildLaunch(string program, string arguments)
+    /// <summary>Splits an administrator's argument template on spaces, keeping "quoted parts" together.</summary>
+    private static IEnumerable<string> Split(string template)
     {
-        if (program.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase))
+        var cur = new System.Text.StringBuilder();
+        var quoted = false;
+        var any = false;
+        foreach (var c in template)
         {
-            return new System.Diagnostics.ProcessStartInfo
+            if (c == '"')
             {
-                FileName = "powershell.exe",
-                Arguments = $"-NoProfile -NonInteractive -ExecutionPolicy Bypass -File \"{program}\" {arguments}".TrimEnd(),
-                UseShellExecute = false,
-                CreateNoWindow = true,
-                RedirectStandardOutput = true,
-                RedirectStandardError = true,
-            };
+                quoted = !quoted;
+                any = true;
+            }
+            else if (char.IsWhiteSpace(c) && !quoted)
+            {
+                if (any)
+                {
+                    yield return cur.ToString();
+                }
+                cur.Clear();
+                any = false;
+            }
+            else
+            {
+                cur.Append(c);
+                any = true;
+            }
         }
-        return new System.Diagnostics.ProcessStartInfo
+        if (any)
         {
-            FileName = program,
-            Arguments = arguments,
+            yield return cur.ToString();
+        }
+    }
+
+    /// <summary>The event's fields as WITNESS_* environment variables: the safest way for a script to read them.</summary>
+    private static void AddEventEnvironment(System.Diagnostics.ProcessStartInfo psi, SyslogRecord rec, string ruleId)
+    {
+        psi.Environment["WITNESS_RULE"] = ruleId;
+        psi.Environment["WITNESS_HOSTNAME"] = rec.Hostname ?? "";
+        psi.Environment["WITNESS_SOURCEIP"] = rec.SourceIp ?? "";
+        psi.Environment["WITNESS_EVENTID"] = rec.EventId?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        psi.Environment["WITNESS_SEVERITY"] = rec.Severity?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "";
+        psi.Environment["WITNESS_APPNAME"] = rec.AppName ?? "";
+        psi.Environment["WITNESS_MESSAGE"] = (rec.Message ?? "").Replace("\0", " ", StringComparison.Ordinal);
+    }
+
+    /// <summary>Builds the launch info for a program, arguments passed one by one. On Windows, a .ps1
+    /// is run through powershell.exe -File (a script is not directly executable).</summary>
+    internal static System.Diagnostics.ProcessStartInfo BuildLaunch(string program, IReadOnlyList<string> arguments)
+    {
+        var ps1 = program.EndsWith(".ps1", StringComparison.OrdinalIgnoreCase);
+        var psi = new System.Diagnostics.ProcessStartInfo
+        {
+            FileName = ps1 ? "powershell.exe" : program,
             UseShellExecute = false,
             CreateNoWindow = true,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
         };
+        if (ps1)
+        {
+            foreach (var a in new[] { "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", program })
+            {
+                psi.ArgumentList.Add(a);
+            }
+        }
+        foreach (var a in arguments)
+        {
+            psi.ArgumentList.Add(a);
+        }
+        return psi;
     }
 
     private void LogFile(RouteAction action, SyslogRecord rec, string ruleId)
     {
         try
         {
-            var directory = string.IsNullOrWhiteSpace(action.Path) ? settings.LogDirectory : action.Path!;
+            // A rule may name a sub-folder, but only inside Routing:LogDirectory: rules are edited in
+            // the web console, and must not be able to write files elsewhere on the server.
+            var root = Path.GetFullPath(settings.LogDirectory, AppContext.BaseDirectory);
+            var directory = string.IsNullOrWhiteSpace(action.Path) ? root : Path.GetFullPath(Path.Combine(root, action.Path!));
+            if (!directory.Equals(root, StringComparison.OrdinalIgnoreCase)
+                && !directory.StartsWith(root.TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                Log.ActionFailed(log, "logfile", ruleId, $"path must be inside {settings.LogDirectory}");
+                return;
+            }
             Directory.CreateDirectory(directory);
             var file = Path.Combine(directory, $"{SanitizeHost(rec.Hostname)}-{DateTimeOffset.UtcNow:yyyy-MM-dd}.log");
             var line = Format(action, rec);
-            File.AppendAllText(file, line + Environment.NewLine);
+            lock (_fileLocks.GetOrAdd(file, _ => new object()))
+            {
+                File.AppendAllText(file, line + Environment.NewLine);
+            }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
         {
@@ -393,6 +565,9 @@ public sealed partial class ActionRunner(RoutingSettings settings, Syslog.Report
 
         [LoggerMessage(4102, LogLevel.Warning, "Routing rule {Rule}: unknown action type {Type}")]
         public static partial void UnknownAction(ILogger log, string type, string rule);
+
+        [LoggerMessage(4110, LogLevel.Warning, "Routing action queue full: {Total} action(s) dropped so far (raise Routing:ActionQueueSize, or limit the rule)")]
+        public static partial void QueueFull(ILogger log, long total);
 
         [LoggerMessage(4103, LogLevel.Warning, "Routing rule {Rule}: runprogram program {Program} is not in Routing:AllowedPrograms; refused")]
         public static partial void ProgramNotAllowed(ILogger log, string rule, string program);

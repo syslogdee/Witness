@@ -4,10 +4,10 @@ namespace Syslog.Api;
 
 /// <summary>
 /// Bridges the (separate) collector's database into GraphQL subscriptions. The API does not share
-/// memory with the collector, so this polls <see cref="MessageReader"/> for rows newer than the
-/// last id it has seen and publishes each to the in-memory topic <see cref="Topic"/>. Cheap because
-/// it keys off the bigserial id (an index) and only runs the query when someone is actually
-/// subscribed (it publishes regardless, but the query is bounded by the poll interval).
+/// memory with the collector, so this polls <see cref="MessageReader"/> for rows after the last
+/// one it has seen and publishes each to the in-memory topic <see cref="Topic"/>. Cheap because it
+/// keys off the primary key (received_at, id) with a lower time bound, so each poll reads only the
+/// newest partition's index, however large the table is.
 /// </summary>
 public sealed class MessagePoller(
     IMessageReader reader,
@@ -17,6 +17,7 @@ public sealed class MessagePoller(
 {
     public const string Topic = "MESSAGES";
 
+    private DateTimeOffset _lastAt;
     private long _lastId;
     private bool _seeded;
 
@@ -49,15 +50,15 @@ public sealed class MessagePoller(
     {
         if (!_seeded)
         {
-            // Start from the current max id so we don't replay history on startup.
-            _lastId = await reader.MaxMessageIdAsync(ct).ConfigureAwait(false);
+            // Start from the newest message so history is not replayed on startup.
+            (_lastAt, _lastId) = await reader.LatestPositionAsync(ct).ConfigureAwait(false);
             _seeded = true;
             return;
         }
-        var rows = await reader.MessagesAfterIdAsync(_lastId, options.BatchSize, ct).ConfigureAwait(false);
+        var rows = await reader.MessagesAfterAsync(_lastAt, _lastId, options.BatchSize, ct).ConfigureAwait(false);
         foreach (var m in rows)
         {
-            _lastId = Math.Max(_lastId, m.Id);
+            (_lastAt, _lastId) = (m.ReceivedAt, m.Id);
             await sender.SendAsync(Topic, m, ct).ConfigureAwait(false);
         }
     }

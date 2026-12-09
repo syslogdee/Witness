@@ -1,26 +1,27 @@
 # Witness: installing beside the production server
 
-Release 0.7.0. The new server runs on the SAME machine as the current
+Release 0.8.0. The new server runs on the SAME machine as the current
 (production) syslog server until cutover, on its own ports, so the two never
 compete: the current server keeps UDP 514; the new one uses UDP 5514 and
 TCP 5468. Everything is one program, `SyslogServer.exe`, plus PostgreSQL.
 
 ## Upgrading (the production server today): one command
 
-0.7.0 brings everything since 0.3.1: real-time alerts (e-mail within seconds, and
+0.8.0 brings everything since 0.3.1: the web console (live messages, search, rules,
+users, system log, over https), real-time alerts (e-mail within seconds, and
 Witness Notifier on the desktop), daily reports and the weekly audit packet (with a
 copy-ready logbook entry and one logbook line per incident), failed-login bursts,
 lockouts and correlations, review sign-off, backups with a weekly restore test,
 health alerts, host names, and per-host daily log files. Collection is unchanged.
 
-1. Right-click `witness_0.7.0.zip`, Extract All, and type `C:\` as the
-   destination. That gives `C:\witness_0.7.0\SyslogServer.exe`.
+1. Right-click `witness_0.8.0.zip`, Extract All, and type `C:\` as the
+   destination. That gives `C:\witness_0.8.0\SyslogServer.exe`.
 2. PowerShell **as administrator**:
 
-       cd C:\witness_0.7.0
+       cd C:\witness_0.8.0
        .\SyslogServer.exe upgrade
 
-   (Afterwards `C:\witness_0.7.0` can be deleted; the program runs from `C:\SyslogV2`.)
+   (Afterwards `C:\witness_0.8.0` can be deleted; the program runs from `C:\SyslogV2`.)
 
 It does every step and prints one line per step:
 - finds the installed Witness (from the service), checks the new settings;
@@ -33,7 +34,7 @@ It does every step and prints one line per step:
   `config.ini`** the e-mail settings (server, port, sender, the same recipients,
   sign-in if any) and the host names (`[hostname]` lines);
 - asks for the PostgreSQL `postgres` password once and applies the database
-  updates it needs (002, 004, 005);
+  updates it needs (002, 004, 005, 010, 011);
 - starts the service, checks it is collecting, and sends a test e-mail.
 
 At the end it lists every settings change it made. If a step fails it stops
@@ -70,6 +71,41 @@ that alert instead of raising another, so a long run is one e-mail.
   `alerts open` the unacknowledged ones; after dealing with one:
   `.\SyslogServer.exe alerts ack 12 --by "Name"` (or `ack all`). Each
   acknowledgement goes to the audit log.
+
+## The web console (once)
+
+The console runs inside the Witness service, over https only. As administrator:
+
+    cd C:\SyslogV2
+    .\SyslogServer.exe console setup
+
+It makes a certificate for this server (or keeps the one set in
+`Api:CertificateThumbprint`), listens on https port 8443 and opens it in the
+firewall, asks for a name and password for the first console administrator,
+turns the console on and restarts Witness. Then open `https://<server>:8443`.
+
+Browsers warn about the certificate until each PC trusts it: copy `console.cer`
+from `D:\SyslogV2` to the PC, double-click it, Install Certificate, Local
+Machine, "Trusted Root Certification Authorities" (or give the console a
+certificate from your own CA in `Api:CertificateThumbprint`).
+
+In the console: **Live** (new messages as they arrive, filters, and search, which
+finds words and the beginnings of words, so "4625" finds event 4625 but not
+record number 94625), **Rules** (routing rules, and Import Kiwi backup),
+**System log** (sign-ins, rule and user changes), **Users** (Admin, Operator,
+Viewer accounts), **Settings**. Plain http is refused except on the server
+itself (127.0.0.1); five wrong passwords lock an account for a while.
+
+**Alerts and routing rules: which does what.** The watchlist and the real-time
+alerts (e-mail, Witness Notifier) are for security detection: failed logins,
+lockouts, privileged changes. Routing rules (the Rules screen) are for doing
+things with messages: forwarding, writing extra log files, running collectors.
+Give a routing rule an e-mail action only for operational messages the watchlist
+does not cover, so the same event is never e-mailed twice. Routing rules run
+their actions in the background, at most 60 a minute per rule unless the rule
+sets its own flood limit, and a full queue drops (and counts) rather than slow
+down collection. Routing and SNMP traps are off until `Routing:Enabled` and
+`Snmp:Enabled` are set to true.
 
 ## Setting up backups (once)
 
@@ -180,8 +216,8 @@ and in `pg_hba.conf` keep only the `127.0.0.1/32` and `::1/128` lines
 (This section is for a first installation only. To upgrade an installed Witness,
 do not copy files: use the upgrade command at the top of this file.)
 
-Unzip `witness_0.7.0.zip` anywhere. It contains one folder,
-`witness_0.7.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
+Unzip `witness_0.8.0.zip` anywhere. It contains one folder,
+`witness_0.8.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
 so that you have `C:\SyslogV2\SyslogServer.exe` (not one folder deeper).
 
 Upgrading from 0.3.0: copy the new files over the old ones, but keep your
@@ -321,6 +357,7 @@ senders. Detailed steps will come with the cutover release.
 | Comparison and replay reports | `D:\SyslogV2\compare` |
 | Daily reports and weekly audit packets (kept 730 days) | `D:\SyslogV2\reports` |
 | Per-host daily log files and their SHA-256 manifests | `D:\SyslogV2\hostlogs` |
+| Web console: users, token signing key, sign-in state, certificate | `D:\SyslogV2\users.json`, `api-signing.key`, `login-throttle.json`, `console.pfx` and `console.cer` |
 | Alerts for Witness Notifier (updated every 10 s) | `D:\SyslogV2\alerts.json` |
 | Health (current problems, updated every minute) | `D:\SyslogV2\health.json` |
 | Backups: base backups, WAL archive, restore test | `Backup:Directory` (default `D:\WitnessBackup`): `base`, `wal`, `restore-test` |
@@ -350,6 +387,7 @@ senders. Detailed steps will come with the cutover release.
 | `alerts [N]` / `alerts open` | Recent alerts / the unacknowledged ones |
 | `alerts ack <id or all> --by "Name" [--note "text"]` | Acknowledges alerts (audit log) |
 | `alerts test` | A test alert: stored, e-mailed, shown by the Notifier |
+| `console setup [--port 8443]` | (as administrator, once) the web console: certificate, firewall, first admin |
 | `notifier install` / `notifier uninstall` | (as administrator) Witness Notifier at sign-in for every user |
 | `review` | Weekly packets and who signed each off |
 | `review sign --by "Name" [--note "text"]` | Records the review of the oldest unsigned packet (AU-6) |

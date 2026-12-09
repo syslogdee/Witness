@@ -37,8 +37,12 @@ public sealed class Settings
     public Syslog.Ops.HostLogSettings HostLogs { get; set; } = new();
     public Syslog.Ops.AlertSettings Alerts { get; set; } = new();
     public Syslog.Routing.RoutingSettings Routing { get; set; } = new();
+    public Syslog.Api.ApiOptions Api { get; set; } = new();
 
-    private string StatusDir => Path.GetDirectoryName(Path.GetFullPath(string.IsNullOrWhiteSpace(Status.File) ? "status.json" : Status.File))!;
+    /// <summary>The data folder (where status.json is): users, the token signing key, login state, the console certificate.</summary>
+    public string DataDirectory => StatusDir;
+
+    internal string StatusDir => Path.GetDirectoryName(Path.GetFullPath(string.IsNullOrWhiteSpace(Status.File) ? "status.json" : Status.File))!;
 
     /// <summary>The file Witness Notifier reads: Alerts:File, else alerts.json beside status.json.</summary>
     public string AlertsFile => !string.IsNullOrWhiteSpace(Alerts.File) ? Alerts.File : Path.Combine(StatusDir, "alerts.json");

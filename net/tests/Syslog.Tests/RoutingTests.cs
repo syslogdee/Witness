@@ -227,4 +227,115 @@ public sealed class RoutingTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    private static SyslogRecord Rec2(string host) => new() { Hostname = host, SourceIp = "10.0.0.1", Message = "m", ReceivedAt = DateTimeOffset.UtcNow, Raw = [1] };
+
+    [Fact]
+    public void a_slow_or_dead_rule_database_never_holds_up_receiving()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var path = Path.Combine(dir.FullName, "routes.json");
+            File.WriteAllText(path, """{ "catalog_version": 1, "rules": [] }""");
+            var calls = 0;
+            RouteCatalog? Slow()
+            {
+                if (Interlocked.Increment(ref calls) > 1)
+                {
+                    Thread.Sleep(3000);                       // the database hangs
+                }
+                return null;
+            }
+            using var router = new Router(new RoutingSettings { Enabled = true, CatalogFile = path }, _ => { },
+                new Syslog.Reports.EmailSettings(), Microsoft.Extensions.Logging.Abstractions.NullLoggerFactory.Instance,
+                reloadEverySeconds: 5, catalogProvider: Slow);
+            var sw = System.Diagnostics.Stopwatch.StartNew();
+            for (var i = 0; i < 2000; i++)
+            {
+                router.Submit(Rec2("web01"));
+            }
+            Assert.True(sw.ElapsedMilliseconds < 1000, $"2,000 messages took {sw.ElapsedMilliseconds} ms");
+            router.Reload();                                  // the timer's job: may be slow, on its own thread
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void actions_are_rate_limited_per_rule_and_the_queue_drops_rather_than_grows()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var settings = new RoutingSettings
+            {
+                Enabled = true, LogDirectory = dir.FullName, DefaultActionsPerMinute = 5, ActionQueueSize = 10, ActionWorkers = 1,
+            };
+            using var runner = new ActionRunner(settings, new Syslog.Reports.EmailSettings(), Microsoft.Extensions.Logging.Abstractions.NullLogger<ActionRunner>.Instance);
+            var forward = new List<RouteAction> { new() { Type = "forward", Host = "192.0.2.1", Port = 9 } };
+            for (var i = 0; i < 100; i++)
+            {
+                runner.Run(forward, Rec2("web01"), "noisy");
+            }
+            Assert.Equal(95, runner.Counters.RateLimited);    // 5 a minute for this rule
+
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void a_full_action_queue_drops_and_counts_instead_of_growing()
+    {
+        // One worker stuck on a webhook to a local listener that accepts but never answers, no rate
+        // limit: the queue holds 10, the rest are dropped and counted, and Run never waits.
+        var silent = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        silent.Start();
+        var port = ((System.Net.IPEndPoint)silent.LocalEndpoint).Port;
+        var settings = new RoutingSettings { Enabled = true, DefaultActionsPerMinute = 0, ActionQueueSize = 10, ActionWorkers = 1, ForwardTimeoutMs = 1500 };
+        var runner = new ActionRunner(settings, new Syslog.Reports.EmailSettings(), Microsoft.Extensions.Logging.Abstractions.NullLogger<ActionRunner>.Instance);
+        var slow = new List<RouteAction> { new() { Type = "webhook", Url = $"http://127.0.0.1:{port}/hook" } };
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 100; i++)
+        {
+            runner.Run(slow, Rec2("web01"), "flood");
+        }
+        Assert.True(sw.ElapsedMilliseconds < 500, $"Run waited {sw.ElapsedMilliseconds} ms");
+        Assert.InRange(runner.Counters.Dropped, 85, 90);       // 100 - 10 queued - at most 1 or so taken by the worker
+        _ = Task.Run(() =>
+        {
+            runner.Dispose();                                  // let it wind down in the background
+            silent.Stop();
+        });
+    }
+
+
+    [Fact]
+    public void logfile_actions_stay_inside_the_log_directory()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        var outside = Path.Combine(Path.GetTempPath(), "witness-outside-" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var settings = new RoutingSettings { Enabled = true, LogDirectory = Path.Combine(dir.FullName, "routed"), ActionWorkers = 1 };
+            using (var runner = new ActionRunner(settings, new Syslog.Reports.EmailSettings(), Microsoft.Extensions.Logging.Abstractions.NullLogger<ActionRunner>.Instance))
+            {
+                runner.Run([new RouteAction { Type = "logfile", Path = "firewall" }], Rec2("fw01"), "r1");
+                runner.Run([new RouteAction { Type = "logfile", Path = outside }], Rec2("fw01"), "r2");
+                runner.Run([new RouteAction { Type = "logfile", Path = Path.Combine("..", "..", "escape") }], Rec2("fw01"), "r3");
+            }                                                 // dispose waits for the queue
+            Assert.Single(Directory.GetFiles(Path.Combine(dir.FullName, "routed", "firewall")));
+            Assert.False(Directory.Exists(outside));
+            Assert.False(Directory.Exists(Path.Combine(dir.FullName, "escape")));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
 }

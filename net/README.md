@@ -58,6 +58,13 @@ schema 005) and Witness Notifier (WinForms tray app reading alerts.json). Fixed:
 a NUL byte made convert_from fail the whole report query; raw is now decoded in Witness.
 64 tests.
 
+Added in 0.8.0: the web console hosted in the service (console setup: certificate, firewall,
+first admin), https required off localhost, a generated token-signing key separate from the
+bootstrap secret (off by default, closed once an Admin exists), security headers; live view and
+search on indexes ((received_at, id) cursor; full-text with ILIKE confirmation); routing reloads
+on a timer, actions through a bounded queue with a per-rule rate, program arguments passed one
+by one, log-file actions kept inside Routing:LogDirectory. 132 tests.
+
 ## Releasing
 
     dotnet publish src/Syslog.Service -c Release -r win-x64 --self-contained true -o out

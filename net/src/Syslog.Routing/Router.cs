@@ -7,8 +7,8 @@ namespace Syslog.Routing;
 /// Evaluates incoming messages against the routing catalog and runs matching actions. The
 /// collector hands every parsed record to <see cref="Submit"/>, which routes (fast, best-effort)
 /// and then always forwards the record to the store callback — so routing can never drop or
-/// stall storage. The catalog is reloaded when the file's SHA-256 changes, checked on each
-/// <see cref="Submit"/> at most once every <see cref="_reloadEverySeconds"/> seconds.
+/// stall storage. The catalog is reloaded on a background timer, never on the receiving thread:
+/// a database that is slow or down cannot hold up the listeners (they would drop UDP).
 /// </summary>
 public sealed partial class Router : IDisposable
 {
@@ -20,7 +20,8 @@ public sealed partial class Router : IDisposable
     private readonly FloodSuppressor _flood = new();
 
     private volatile RouteCatalog _catalog;
-    private long _nextCheckTicks;
+    private readonly Timer _reload;
+    private int _reloading;
 
     /// <summary>Optional catalog source (e.g. the database). When set, it is preferred over the
     /// JSON file on start and on every reload; returning null falls back to the file.</summary>
@@ -42,7 +43,11 @@ public sealed partial class Router : IDisposable
         _catalogProvider = catalogProvider;
         _catalog = TryLoadFromProvider() ?? RouteCatalog.Load(Resolve(settings.CatalogFile));
         Log.RoutingEnabled(_log, _catalog.Rules.Count, _catalog.EnabledInRankOrder().Count);
+        _reload = new Timer(_ => Reload(), null, TimeSpan.FromSeconds(_reloadEverySeconds), TimeSpan.FromSeconds(_reloadEverySeconds));
     }
+
+    /// <summary>Actions dropped (queue full) and skipped (per-rule limit) so far.</summary>
+    public (long Dropped, long RateLimited) ActionCounters => _runner.Counters;
 
     private RouteCatalog? TryLoadFromProvider()
     {
@@ -62,7 +67,6 @@ public sealed partial class Router : IDisposable
     {
         try
         {
-            MaybeReload();
             var catalog = _catalog;
             var ctx = new RouteRecordContext(rec);
             foreach (var rule in catalog.EnabledInRankOrder())
@@ -73,12 +77,13 @@ public sealed partial class Router : IDisposable
                 }
                 // Kiwi-style flood protection: once the rule has fired `count` times inside
                 // `window_minutes`, suppress its actions until a window slot frees up.
-                if (rule.Flood is { Count: > 0 } flood
-                    && !_flood.TryAcquire(rule.Id, flood.Count, TimeSpan.FromMinutes(Math.Max(1, flood.WindowMinutes))))
+                var limited = rule.Flood is { Count: > 0 };
+                if (limited
+                    && !_flood.TryAcquire(rule.Id, rule.Flood!.Count, TimeSpan.FromMinutes(Math.Max(1, rule.Flood.WindowMinutes))))
                 {
                     continue;
                 }
-                if (_runner.Run(rule.Actions, rec, rule.Id))
+                if (_runner.Run(rule.Actions, rec, rule.Id, ruleHasFloodLimit: limited))
                 {
                     break; // Stop action: later rules do not see this message
                 }
@@ -93,15 +98,13 @@ public sealed partial class Router : IDisposable
         _store(rec);
     }
 
-    private void MaybeReload()
+    /// <summary>Reloads the catalog (timer thread). Overlapping runs are skipped.</summary>
+    internal void Reload()
     {
-        var now = Environment.TickCount64;
-        var due = Interlocked.Read(ref _nextCheckTicks);
-        if (now < due)
+        if (Interlocked.Exchange(ref _reloading, 1) == 1)
         {
             return;
         }
-        Interlocked.Exchange(ref _nextCheckTicks, now + _reloadEverySeconds * 1000);
         try
         {
             var loaded = TryLoadFromProvider() ?? RouteCatalog.Load(Resolve(_settings.CatalogFile));
@@ -116,10 +119,14 @@ public sealed partial class Router : IDisposable
                     loaded.Sha256.Length >= 12 ? loaded.Sha256[..12] : "db");
             }
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException)
         {
             // Keep serving the previous catalog; a bad edit must not take routing down.
             Log.CatalogReloadFailed(_log, e.Message);
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _reloading, 0);
         }
     }
 
@@ -134,7 +141,8 @@ public sealed partial class Router : IDisposable
 
     public void Dispose()
     {
-        // no background timers to stop; catalog is swapped atomically
+        _reload.Dispose();
+        _runner.Dispose();
     }
 
     private static partial class Log

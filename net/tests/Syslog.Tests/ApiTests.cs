@@ -27,6 +27,17 @@ public sealed class ApiTests
     }
 
     [Fact]
+    public void text_search_uses_the_full_text_index_when_it_has_words()
+    {
+        var words = MessageReader.BuildFilter(null, null, null, "failed password");
+        Assert.Contains("to_tsvector('simple', coalesce(message, '')) @@", words, StringComparison.Ordinal);
+        Assert.Contains("message ILIKE @textlike", words, StringComparison.Ordinal);
+        var symbols = MessageReader.BuildFilter(null, null, null, "--");
+        Assert.DoesNotContain("to_tsvector", symbols, StringComparison.Ordinal);
+        Assert.Equal(@"100\% \_x\\", MessageReader.LikeEscape(@"100% _x\"));
+    }
+
+    [Fact]
     public void single_filter_has_no_leading_and()
     {
         var where = MessageReader.BuildFilter("dc01", null, null, null);
@@ -102,6 +113,55 @@ public sealed class ApiTests
         finally
         {
             File.Delete(path);
+        }
+    }
+}
+
+public sealed class ApiSecurityTests
+{
+    [Theory]
+    [InlineData("http://127.0.0.1:8080", false, true)]
+    [InlineData("http://localhost:8080", false, true)]
+    [InlineData("http://[::1]:8080", false, true)]
+    [InlineData("http://0.0.0.0:8080", false, false)]
+    [InlineData("http://*:8080", false, false)]
+    [InlineData("http://10.1.1.5:8080", false, false)]
+    [InlineData("https://0.0.0.0:8443", true, true)]
+    [InlineData("https://0.0.0.0:8443", false, false)]
+    public void plain_http_only_on_this_machine_and_https_only_with_a_certificate(string url, bool cert, bool allowed)
+    {
+        var o = new ApiOptions { Urls = url };
+        if (allowed)
+        {
+            Assert.Equal([url], ApiHost.CheckUrls(o, cert));
+        }
+        else
+        {
+            Assert.Throws<InvalidOperationException>(() => ApiHost.CheckUrls(o, cert));
+        }
+    }
+
+    [Fact]
+    public void insecure_http_can_be_allowed_explicitly_for_a_test_bench() =>
+        Assert.Single(ApiHost.CheckUrls(new ApiOptions { Urls = "http://0.0.0.0:8080", AllowInsecureHttp = true }, false));
+
+    [Fact]
+    public void signing_key_is_generated_once_and_kept()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var file = Path.Combine(dir.FullName, "api-signing.key");
+            var a = TokenService.LoadOrCreateKey(new ApiOptions(), file);
+            var b = TokenService.LoadOrCreateKey(new ApiOptions(), file);
+            Assert.Equal(64, a.Length);
+            Assert.Equal(a, b);
+            Assert.Throws<InvalidOperationException>(() => TokenService.LoadOrCreateKey(new ApiOptions { JwtSecret = "short" }, file));
+            Assert.False(new ApiOptions().AllowBootstrapAdmin);            // off unless asked for
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
         }
     }
 }
