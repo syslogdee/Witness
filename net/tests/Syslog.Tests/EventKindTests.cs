@@ -354,7 +354,7 @@ public sealed class NxlogFormatTests
         var defender = "<107>Dec 09 10:00:00 WS01 MSWinEventLog\t3\tMicrosoft-Windows-Windows Defender/Operational\t77\tWed Dec 09 10:00:00 2026\t1116\tMicrosoft-Windows-Windows Defender\tN/A\tN/A\tWARNING\tWS01\tN/A\tMicrosoft Defender Antivirus has detected malware.";
         Assert.Equal(["win-defender-detection"], Run(defender).Rules);
         var pnp = "<110>Dec 09 10:00:00 WS01 MSWinEventLog\t6\tMicrosoft-Windows-Kernel-PnP/Configuration\t78\tWed Dec 09 10:00:00 2026\t400\tMicrosoft-Windows-Kernel-PnP\tN/A\tN/A\tINFO\tWS01\tN/A\tDevice USB\\VID_0781 was configured.";
-        Assert.Equal(["win-usb"], Run(pnp).Rules);
+        Assert.Equal(["win-device-configured"], Run(pnp).Rules);
     }
 
     [Fact]

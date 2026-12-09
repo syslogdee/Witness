@@ -68,8 +68,8 @@ public sealed class WatchlistCoverageTests
     [InlineData(4714, "Security", Sec, "win-kerberos-policy")]
     [InlineData(1024, "Microsoft-Windows-TerminalServices-RDPClient/Operational", "Microsoft-Windows-TerminalServices-ClientActiveXCore", "win-outbound-rdp")]
     [InlineData(2001, "Microsoft-Windows-Windows Defender/Operational", "Microsoft-Windows-Windows Defender", "win-defender-failures")]
-    [InlineData(3004, "Microsoft-Windows-CodeIntegrity/Operational", "Microsoft-Windows-CodeIntegrity", "win-code-integrity")]
-    [InlineData(400, "Microsoft-Windows-Kernel-PnP/Device Configuration", "Microsoft-Windows-Kernel-PnP", "win-usb")]
+    [InlineData(3004, "Microsoft-Windows-CodeIntegrity/Operational", "Microsoft-Windows-CodeIntegrity", "win-code-integrity-log")]
+    [InlineData(400, "Microsoft-Windows-Kernel-PnP/Configuration", "Microsoft-Windows-Kernel-PnP", "win-device-configured")]
     [InlineData(2009, "Microsoft-Windows-Windows Firewall With Advanced Security/Firewall", "Microsoft-Windows-Windows Firewall With Advanced Security", "win-firewall-failed")]
     [InlineData(1126, "System", "Microsoft-Windows-GroupPolicy", "win-gpo-errors")]
     [InlineData(7000, "System", "Service Control Manager", "win-service-failures")]
@@ -79,12 +79,40 @@ public sealed class WatchlistCoverageTests
         Assert.Contains(rule, Rules(id, log, provider, "text"));
 
     [Fact]
+    public void EachEventIsReportedAsWhatItMeans()
+    {
+        const string def = "Microsoft-Windows-Windows Defender/Operational";
+        // a Defender setting changing is not protection being switched off
+        Assert.Equal(["win-defender-settings"], Rules(5007, def, "x", "Microsoft Defender Antivirus Configuration has changed."));
+        Assert.Equal(["win-defender-settings"], Rules(5004, def, "x", "t"));
+        Assert.Equal(["win-defender-disabled"], Rules(5001, def, "x", "Real-time protection is disabled."));
+        Assert.Equal("low", W.Rules.Single(r => r.Id == "win-defender-settings").Severity);
+        // the start of the "defences off, then high-risk activity" pattern needs a real switch-off
+        Assert.DoesNotContain("win-defender-settings", W.Correlations.Single(c => c.Id == "corr-defense-off-then-activity").First);
+        // Hyper-V's own housekeeping is not a user-right change by a person
+        Assert.Empty(Rules(4705, "Security", Sec, "A user right was removed. Subject: Account Name: SRV01$ Target Account: Account Name: S-1-5-83-0 Removed Right: User Right: SeServiceLogonRight"));
+        Assert.Empty(Rules(4718, "Security", Sec, "System security access was removed from an account. Subject: Account Name: SRV01$ Account Modified: Account Name: S-1-5-83-0 Access Removed: SeServiceLogonRight"));
+        Assert.Equal(["win-user-rights"], Rules(4704, "Security", Sec, "A user right was assigned. Subject: Account Name: bob Target Account: Account Name: S-1-5-21-1-2-3-1105 New Right: SeDebugPrivilege"));
+        // routine at every start-up or shutdown: not an audit failure and not a policy change
+        Assert.Equal(["win-startup-shutdown"], Rules(1100, "Security", "Microsoft-Windows-Eventlog", "The event logging service has shut down."));
+        Assert.Empty(Rules(4902, "Security", Sec, "The Per-user audit policy table was created."));
+        Assert.Equal(["win-object-auditing-changed"], Rules(4907, "Security", Sec, "Auditing settings on object were changed."));
+        Assert.Equal(["win-audit-policy-changed"], Rules(4719, "Security", Sec, "System audit policy was changed."));
+        Assert.Equal(["win-audit-loss"], Rules(1104, "Security", "Microsoft-Windows-Eventlog", "The security log is now full."));
+        // 4663 is "an object was accessed"; only the removable-storage kind is about removable storage
+        Assert.Empty(Rules(4663, "Security", Sec, "An attempt was made to access an object. Object Type: File Object Name: C:\\data\\x.txt"));
+        var removable = $"MSWinEventLog\t1\tSecurity\t1\tMon Dec 01 10:00:00 2026\t4663\t{Sec}\tN/A\tN/A\tAudit Success\tWS01\tRemovable Storage\tAn attempt was made to access an object. Object Name: \\Device\\HarddiskVolume5\\x.txt";
+        Assert.Equal(["win-removable-storage-access"], new RuleMatcher(W).Match(new MessageRow(1, DateTimeOffset.UtcNow, "10.0.0.1", "WS01", 6, 4663, removable, removable)).Select(x => x.Rule.Id).ToList());
+        Assert.Equal(["win-usb"], Rules(6416, "Security", Sec, "A new external device was recognized by the system."));
+    }
+
+    [Fact]
     public void TheSameNumberInAnotherLogIsNotMistakenForIt()
     {
         // 2004 is "firewall rule added" in the firewall log and "reverting signatures" in Defender's; 3002 is code integrity or a Defender failure.
         Assert.Equal(["win-firewall-changed"], Rules(2004, "Microsoft-Windows-Windows Firewall With Advanced Security/Firewall", "x", "t"));
         Assert.Empty(Rules(2004, "Microsoft-Windows-Windows Defender/Operational", "Microsoft-Windows-Windows Defender", "t"));
-        Assert.Equal(["win-code-integrity"], Rules(3002, "Microsoft-Windows-CodeIntegrity/Operational", "x", "t"));
+        Assert.Equal(["win-code-integrity-log"], Rules(3002, "Microsoft-Windows-CodeIntegrity/Operational", "x", "t"));
         Assert.Equal(["win-defender-failures"], Rules(3002, "Microsoft-Windows-Windows Defender/Operational", "x", "t"));
     }
 }

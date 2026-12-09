@@ -25,7 +25,7 @@ public static class ReportWriter
 {
     private static readonly string[] SevNames = ["Emergency", "Alert", "Critical", "Error", "Warning", "Notice", "Informational", "Debug"];
     private static readonly string[] FailedLoginRules = ["win-logon-failures-burst", "win-dc-auth-failures", "rhel-ssh-failures", "net-login-failed"];
-    private static readonly string[] MalwareRules = ["rhel-aide", "rhel-av", "rhel-av-disabled", "win-defender-detection", "win-defender-disabled", "win-code-integrity"];
+    private static readonly string[] MalwareRules = ["rhel-aide", "rhel-av", "rhel-av-disabled", "win-defender-detection", "win-defender-disabled", "win-code-integrity", "win-code-integrity-log"];
 
     // ── daily ────────────────────────────────────────────────────────────
 

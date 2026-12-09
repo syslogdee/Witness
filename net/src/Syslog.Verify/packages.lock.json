@@ -35,15 +35,15 @@
           "MailKit": "[4.18.2, )",
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.15, )",
           "Npgsql": "[10.0.4, )",
-          "Syslog.Core": "[0.16.2, )"
+          "Syslog.Core": "[0.17.0, )"
         }
       },
       "syslog.routing": {
         "type": "Project",
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.15, )",
-          "Syslog.Core": "[0.16.2, )",
-          "Syslog.Reports": "[0.16.2, )"
+          "Syslog.Core": "[0.17.0, )",
+          "Syslog.Reports": "[0.17.0, )"
         }
       },
       "syslog.storage": {
@@ -51,8 +51,8 @@
         "dependencies": {
           "Microsoft.Extensions.Logging.Abstractions": "[10.0.15, )",
           "Npgsql": "[10.0.4, )",
-          "Syslog.Core": "[0.16.2, )",
-          "Syslog.Routing": "[0.16.2, )"
+          "Syslog.Core": "[0.17.0, )",
+          "Syslog.Routing": "[0.17.0, )"
         }
       },
       "MailKit": {

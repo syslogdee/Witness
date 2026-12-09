@@ -8,22 +8,22 @@ NIST 800-53 sets *which kinds* of events to log and review (AU-2, AU-6, AC-2 and
 
 **Site settings:** business hours 06:00–18:00, Mon, Tue, Wed, Thu, Fri; baseline 6 weeks; privileged accounts: none yet; service accounts: none yet; critical hosts: none yet.
 
-Catalog version 6; 103 of 103 rules active; file SHA-256 `cf89c7d9e6c456562f61609bb95f63a3b27ade5de34d0c03998305c917551fbe`.
+Catalog version 7; 108 of 108 rules active; file SHA-256 `719f1607e4b7f1d7d8af6031eda50211e1c82fbaf02153f7fbd584829a0d2451`.
 
-## Windows (53 rules)
+## Windows (58 rules)
 
 | Rule | Matches | Severity | Flag | NIST 800-53 Rev 5 | Source | On |
 |---|---|---|---|---|---|---|
 | Account locked out | 4740 (Security) | high | always | AC-7, AC-2(4) | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary; DISA Windows Server 2022 STIG (audit policy) | yes |
-| Audit events lost, audit log full, or event logging stopped | 4612, 4621, 1100, 1104 (Security) | high | always | AU-5, AU-4, AU-9 | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
+| Attempt to set the Directory Services Restore Mode password | 4794 (Security) | high | always | AC-6, IA-5 | Microsoft Appendix L: Events to Monitor | yes |
+| Audit events lost, security log full, or event logging error | 4612, 4621, 1101, 1104, 1108 (Security) | high | always | AU-5, AU-4, AU-9 | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
 | Audit or event log cleared | 1102 (Security); 104 (System, Microsoft-Windows-Eventlog) | high | always | AU-9, AU-6, AU-12 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary | yes |
-| Audit policy or object auditing changed | 4719, 4906, 4907, 4912, 4715, 4902 (Security) | high | always | AU-2, AU-12, AU-9, CM-6 | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
-| Code integrity: file or driver image hash not valid | 5038, 6281 (Security); 3001, 3002, 3003, 3004, 3010, 3023 (Microsoft-Windows-CodeIntegrity/Operational) | high | always | SI-7 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary; NSA Event Forwarding Guidance (Recommended Events) | yes |
-| Directory Services Restore Mode password set | 4794 (Security) | high | always | AC-6, IA-5 | Microsoft Appendix L: Events to Monitor | yes |
+| Audit policy changed (system, per-user, on an object, or CrashOnAuditFail) | 4719, 4906, 4912, 4715 (Security) | high | always | AU-2, AU-12, AU-9, CM-6 | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
+| Code integrity: the hash of a file or its pages is not valid | 5038, 6281 (Security) | high | always | SI-7 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary; NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Domain trust created, removed or changed | 4706, 4707, 4716 (Security) | high | always | AC-3, CM-6, AU-6 | NSA Event Forwarding Guidance (Recommended Events); Microsoft Appendix L: Events to Monitor | yes |
 | Member added to a security group (including Administrators) | 4728, 4732, 4756 (Security) | high | always | AC-2(4), AC-6(9) | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary; DISA Windows Server 2022 STIG (audit policy) | yes |
 | Microsoft Defender detected malware or took action | 1006, 1007, 1015, 1116, 1117 (Microsoft-Windows-Windows Defender/Operational) | high | always | SI-3 | NSA Spotting the Adversary | yes |
-| Microsoft Defender protection disabled or its settings changed | 5001, 5004, 5007, 5010, 5012 (Microsoft-Windows-Windows Defender/Operational) | high | always | SI-3, CM-6 | NSA Spotting the Adversary | yes |
+| Microsoft Defender protection switched off | 5001, 5010, 5012 (Microsoft-Windows-Windows Defender/Operational) | high | always | SI-3, CM-6 | NSA Spotting the Adversary | yes |
 | Monitored security pattern, replay attack, or special-group logon | 4618, 4649, 4964 (Security) | high | always | SI-4, AU-6 | Microsoft Appendix L: Events to Monitor | yes |
 | New service installed | 4697 (Security); 7045 (System, Service Control Manager) | high | always | CM-7, CM-3, SI-4 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary; DISA Windows Server 2022 STIG (audit policy) | yes |
 | Password hash of an account accessed | 4782 (Security) | high | always | IA-5, AC-6 | Microsoft Appendix L: Events to Monitor | yes |
@@ -38,17 +38,20 @@ Catalog version 6; 103 of 103 rules active; file SHA-256 `cf89c7d9e6c456562f6160
 | ACL set on members of administrators groups | 4780 (Security) | medium | always | AC-6 | Microsoft Appendix L: Events to Monitor | yes |
 | Account unlocked | 4767 (Security) | medium | always | AC-7, AC-2(4) | Microsoft Appendix L: Events to Monitor | yes |
 | AppLocker blocked or would have blocked a program | 8003, 8004, 8006, 8007 (Microsoft-Windows-AppLocker/*) | medium | always | CM-7(5), CM-11 | NSA Spotting the Adversary | yes |
+| Attempt to reset an account's password (by an administrator or another account) | 4724 (Security) | medium | always | AC-2(4), IA-5 | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
+| Auditing settings on an object changed | 4907 (Security) | medium | baseline | AU-2, AU-12, AU-9, CM-6 | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
 | Certificate Services: settings, permissions or templates changed; service started or stopped; certificate revoked | 4870, 4873, 4874, 4880, 4881, 4882, 4885, 4890, 4891, 4892, 4896, 4897, 4899, 4900 (Security) | medium | always | SC-17, CM-3, AU-6 | NSA Event Forwarding Guidance (Recommended Events); Microsoft Appendix L: Events to Monitor | yes |
+| Code integrity log: a driver or file failed a signature or hash check | 3001, 3002, 3003, 3004, 3010, 3023 (Microsoft-Windows-CodeIntegrity/Operational) | medium | baseline | SI-7 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary; NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Credential Manager credentials backed up or restored | 5376, 5377 (Security) | medium | always | IA-5, AC-6 | NSA Event Forwarding Guidance (Recommended Events); Microsoft Appendix L: Events to Monitor | yes |
 | Defender failed: scan, update, removal or real-time protection error; item restored from quarantine | 1005, 1008, 1009, 1010, 1118, 1119, 2001, 2003, 3002, 5008 (Microsoft-Windows-Windows Defender/Operational) | medium | always | SI-3, SI-4 | NSA Event Forwarding Guidance (Recommended Events) | yes |
-| External device connected (removable storage) | 6416, 4663 (Security); 400, 410 (Microsoft-Windows-Kernel-PnP/*) | medium | always | MP-7, SC-41 | NSA Spotting the Adversary; DISA Windows Server 2022 STIG (audit policy); NSA Event Forwarding Guidance (Recommended Events) | yes |
+| File on removable storage accessed | 4663 (Security) | medium | baseline | MP-7, SC-41 | NSA Spotting the Adversary; DISA Windows Server 2022 STIG (audit policy); NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Group Policy processing errors (security policy may not apply) | 1125, 1126, 1127, 1129 (System, Microsoft-Windows-GroupPolicy); 6145 (Security) | medium | baseline | CM-6 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary; NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Interactive or remote logon outside business hours | 4624 (Security) logon types 2,10,11 | medium | after hours | AC-2(12), AU-6 | DISA Windows Server 2022 STIG (audit policy) | yes |
 | Kerberos, domain or encrypted-data recovery policy changed | 4713, 4714, 4739 (Security) | medium | always | CM-6, IA-5 | Microsoft Appendix L: Events to Monitor | yes |
 | Member removed from a security group | 4729, 4733, 4757 (Security) | medium | always | AC-2(4) | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
-| Network Policy Server denied access or locked an account | 6273, 6276, 6279 (Security) | medium | baseline | AC-17, AC-7, IA-2 | NSA Event Forwarding Guidance (Recommended Events) | yes |
+| Network Policy Server denied access, quarantined a user or locked an account | 6273, 6276, 6279 (Security) | medium | baseline | AC-17, AC-7, IA-2 | NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Network share created, changed or deleted | 5142, 5143, 5144 (Security) | medium | always | AC-3, CM-3 | NSA Event Forwarding Guidance (Recommended Events) | yes |
-| Password reset by another account | 4724 (Security) | medium | always | AC-2(4), IA-5 | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
+| New external device recognized | 6416 (Security) | medium | always | MP-7, SC-41 | NSA Spotting the Adversary; DISA Windows Server 2022 STIG (audit policy); NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Scheduled task created, changed, enabled, disabled or deleted | 4698, 4699, 4700, 4701, 4702 (Security) | medium | always | CM-3, SI-4 | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
 | Security group created, changed or deleted | 4727, 4731, 4754, 4730, 4734, 4758, 4735, 4737, 4755, 4764 (Security) | medium | always | AC-2(4) | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
 | System time changed | 4616 (Security) | medium | baseline | AU-8 | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
@@ -57,15 +60,17 @@ Catalog version 6; 103 of 103 rules active; file SHA-256 `cf89c7d9e6c456562f6160
 | User account enabled or disabled | 4722, 4725 (Security) | medium | always | AC-2(4) | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
 | Windows Firewall rule or setting changed | 4946, 4947, 4948, 4950 (Security); 2004, 2005, 2006, 2033 (Microsoft-Windows-Windows Firewall With Advanced Security/Firewall) | medium | always | SC-7, CM-6 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary | yes |
 | Application crash or hang | 1000 (Application, Application Error); 1002 (Application, Application Hang) | low | baseline | SI-4 | NSA Spotting the Adversary | yes |
+| Attempt to change an account's own password | 4723 (Security) | low | baseline | IA-5 | Microsoft Appendix L: Events to Monitor | yes |
+| Device configured or started (Plug and Play) | 400, 410 (Microsoft-Windows-Kernel-PnP/*) | low | baseline | MP-7, SC-41 | NSA Spotting the Adversary; DISA Windows Server 2022 STIG (audit policy); NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Logon with explicit credentials (runas, mapped credentials) | 4648 (Security) | low | baseline | AC-6(9), AU-6 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary | yes |
+| Microsoft Defender settings changed | 5004, 5007 (Microsoft-Windows-Windows Defender/Operational) | low | baseline | SI-3, CM-6 | NSA Spotting the Adversary | yes |
 | Outbound Remote Desktop connection started | 1024 (Microsoft-Windows-TerminalServices-RDPClient/Operational) | low | baseline | AC-17, SI-4 | NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Remote desktop session reconnected or disconnected | 4778, 4779 (Security) | low | baseline | AC-17 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary | yes |
 | Service failed or terminated unexpectedly | 7000, 7022, 7023, 7024, 7026, 7031, 7032, 7034 (System, Service Control Manager) | low | baseline | SI-4 | NSA Spotting the Adversary | yes |
-| Software installed or removed (Windows Installer) | 1022, 1033, 1034, 11707, 11724 (Application, MsiInstaller) | low | always | CM-11, CM-8 | NSA Spotting the Adversary | yes |
+| Software installed, updated or removed (Windows Installer) | 1022, 1033, 1034, 11707, 11724 (Application, MsiInstaller) | low | always | CM-11, CM-8 | NSA Spotting the Adversary | yes |
 | Special privileges assigned to a logon (admin-equivalent) | 4672 (Security) | low | baseline | AC-6(9) | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
 | Successful logon | 4624 (Security) logon types 2,3,7,10,11 | low | context | AC-7, SI-4 | Microsoft Appendix L: 4624 | yes |
-| System started, shut down or restarted | 4608, 4609 (Security); 1074 (System, User32); 6005, 6006 (System, EventLog) | low | always | AU-12 | DISA Windows Server 2022 STIG (audit policy) | yes |
-| User changed own password | 4723 (Security) | low | baseline | IA-5 | Microsoft Appendix L: Events to Monitor | yes |
+| System started, shut down or restarted (including the event log service starting and stopping) | 4608, 4609, 1100 (Security); 1074 (System, User32); 6005, 6006 (System, EventLog) | low | always | AU-12 | DISA Windows Server 2022 STIG (audit policy) | yes |
 | Windows Update or servicing failed | 20, 24, 25, 31, 34, 35 (Microsoft-Windows-WindowsUpdateClient/Operational); 1009 (Setup, Microsoft-Windows-Servicing) | low | baseline | SI-2 | NSA Event Forwarding Guidance (Recommended Events) | yes |
 
 ## RHEL 8 (40 rules)
@@ -144,15 +149,15 @@ Catalog version 6; 103 of 103 rules active; file SHA-256 `cf89c7d9e6c456562f6160
 | AC-6(9) | 8 |
 | AC-7 | 14 |
 | AC-17 | 6 |
-| AU-2 | 6 |
+| AU-2 | 7 |
 | AU-4 | 2 |
 | AU-5 | 6 |
 | AU-6 | 9 |
 | AU-8 | 2 |
-| AU-9 | 7 |
-| AU-12 | 16 |
+| AU-9 | 8 |
+| AU-12 | 17 |
 | CM-3 | 8 |
-| CM-6 | 13 |
+| CM-6 | 15 |
 | CM-7 | 2 |
 | CM-7(5) | 2 |
 | CM-8 | 2 |
@@ -161,14 +166,14 @@ Catalog version 6; 103 of 103 rules active; file SHA-256 `cf89c7d9e6c456562f6160
 | IA-2(5) | 1 |
 | IA-3 | 1 |
 | IA-5 | 7 |
-| MP-7 | 3 |
+| MP-7 | 5 |
 | SC-7 | 6 |
 | SC-17 | 1 |
-| SC-41 | 2 |
+| SC-41 | 4 |
 | SI-2 | 1 |
-| SI-3 | 5 |
+| SI-3 | 6 |
 | SI-4 | 26 |
-| SI-7 | 3 |
+| SI-7 | 4 |
 
 ## What the hosts must send
 
