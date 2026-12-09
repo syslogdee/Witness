@@ -60,7 +60,6 @@ public sealed class EventKindTests
     [InlineData("ssh-failed", "rhel-ssh-failures")]
     [InlineData("faillock", "rhel-faillock")]
     [InlineData("audit-lockout", "rhel-faillock")]
-    [InlineData("audit-auth-failed", "rhel-ssh-failures")]
     [InlineData("sudo-refused", "rhel-sudo-failed")]
     [InlineData("sudo-command", "rhel-sudo-used")]
     [InlineData("su-session", "rhel-su-root")]
@@ -110,19 +109,20 @@ public sealed class EventKindTests
     {
         // At every boot auditd logs one CONFIG_CHANGE per rule, each naming the rule's key.
         const string boot = "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=CONFIG_CHANGE msg=audit(1765292400.123:5): auid=4294967295 ses=4294967295 subj=system_u:system_r:unconfined_service_t:s0 op=add_rule key=\"identity\" list=4 res=1";
-        var rules = RulesFor(boot);
-        Assert.Equal(["rhel-audit-config"], rules);
+        Assert.Empty(RulesFor(boot));
         foreach (var key in new[] { "identity", "actions", "perm_mod", "delete", "module_chng", "privileged-mount", "perm_access", "time-change", "sshd_config" })
         {
-            Assert.Equal(["rhel-audit-config"], RulesFor(boot.Replace("identity", key, StringComparison.Ordinal)));
+            Assert.Empty(RulesFor(boot.Replace("identity", key, StringComparison.Ordinal)));
         }
+        // the same record made by a logged-in user is a change to the audit rules
+        Assert.Equal(["rhel-audit-config"], RulesFor(boot.Replace("auid=4294967295", "auid=1001", StringComparison.Ordinal)));
         Assert.Equal("audit-config-change", EventKinds.Classify(Parse(boot).Shape)?.Id);
     }
 
     [Fact]
     public void OnlyARealLockoutIsReportedAsFaillock()
     {
-        const string h = "<86>Dec  9 10:00:00 rhel01 ";
+        const string h = H;
         // every successful login names pam_faillock among the modules that approved it
         Assert.DoesNotContain("rhel-faillock", RulesFor(h + "audisp-syslog[900]: type=USER_ACCT msg=audit(1765292400.123:456): pid=2211 uid=0 auid=4294967295 msg='op=PAM:accounting grantors=pam_faillock,pam_unix,pam_localuser acct=\"bob\" exe=\"/usr/sbin/sshd\" hostname=10.0.0.5 addr=10.0.0.5 terminal=ssh res=success'"));
         Assert.DoesNotContain("rhel-faillock", RulesFor(h + "audisp-syslog[900]: type=USER_AUTH msg=audit(1765292400.123:457): pid=2211 uid=0 msg='op=PAM:authentication grantors=pam_faillock,pam_unix acct=\"bob\" exe=\"/usr/sbin/sshd\" res=success'"));
@@ -133,6 +133,74 @@ public sealed class EventKindTests
         Assert.Contains("rhel-faillock", RulesFor(h + "sshd[2211]: pam_faillock(sshd:auth): Consecutive login failures for user bob account temporarily locked"));
         Assert.Contains("rhel-faillock", RulesFor(h + "audisp-syslog[900]: type=RESP_ACCT_LOCK msg=audit(1765292400.123:459): pid=2211 uid=0 msg='pam_faillock uid=1001 exe=\"/usr/sbin/sshd\" hostname=10.0.0.5 addr=10.0.0.5 terminal=ssh res=success'"));
     }
+
+    private const string H = "<86>Dec  9 10:00:00 rhel01 ";
+
+    [Fact]
+    public void OneWrongPasswordCountsOnce()
+    {
+        // Everything RHEL 8 logs for ONE failed SSH password, and for one failed console login.
+        string[] ssh =
+        [
+            H + "sshd[2211]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=10.0.0.5  user=bob",
+            H + "sshd[2211]: Failed password for bob from 10.0.0.5 port 51234 ssh2",
+            H + "audisp-syslog[900]: type=USER_AUTH msg=audit(1765292400.123:456): pid=2211 uid=0 msg='op=PAM:authentication grantors=? acct=\"bob\" exe=\"/usr/sbin/sshd\" hostname=10.0.0.5 addr=10.0.0.5 terminal=ssh res=failed'",
+        ];
+        string[] invalid =
+        [
+            H + "sshd[2212]: Invalid user admin from 10.0.0.5 port 51240",
+            H + "sshd[2212]: pam_unix(sshd:auth): check pass; user unknown",
+            H + "sshd[2212]: Failed password for invalid user admin from 10.0.0.5 port 51240 ssh2",
+            H + "audisp-syslog[900]: type=USER_LOGIN msg=audit(1765292400.123:460): pid=2212 uid=0 msg='op=login acct=\"(unknown)\" exe=\"/usr/sbin/sshd\" hostname=10.0.0.5 addr=10.0.0.5 terminal=ssh res=failed'",
+        ];
+        string[] console =
+        [
+            H + "login[1200]: pam_unix(login:auth): authentication failure; logname=LOGIN uid=0 euid=0 tty=tty1 ruser= rhost=  user=bob",
+            H + "login[1200]: FAILED LOGIN 1 FROM tty1 FOR bob, Authentication failure",
+        ];
+        foreach (var attempt in new[] { ssh, invalid, console })
+        {
+            Assert.Equal(1, attempt.Count(l => RulesFor(l).Contains("rhel-ssh-failures")));
+        }
+        Assert.Equal(1, ssh.Count(l => RulesFor(l).Contains("rhel-ssh-failures-source")));
+        Assert.Equal(1, invalid.Count(l => RulesFor(l).Contains("rhel-ssh-failures-source")));
+        Assert.Contains("rhel-ssh-failures", RulesFor(H + "su[3200]: pam_unix(su-l:auth): authentication failure; logname=bob uid=1001 euid=0 tty=pts/0 ruser=bob rhost=  user=root"));
+    }
+
+    [Theory]
+    // not a root login: cron, systemd and sudo open sessions for root all day
+    [InlineData("CROND[6200]: pam_unix(crond:session): session opened for user root by (uid=0)", "rhel-root-login")]
+    [InlineData("systemd[1]: pam_unix(systemd-user:session): session opened for user root by (uid=0)", "rhel-root-login")]
+    [InlineData("sudo[3100]: pam_unix(sudo:session): session opened for user root by bob(uid=0)", "rhel-root-login")]
+    // not an antivirus message: "ens" is in network interface names and many words
+    [InlineData("NetworkManager[800]: <info> device (ens192): activation failed", "rhel-av-disabled")]
+    [InlineData("kernel: vmxnet3 0000:0b:00.0 ens192: NIC Link is Up, carrier detected", "rhel-av")]
+    [InlineData("systemd[1]: License check stopped", "rhel-av-disabled")]
+    // not AIDE: "aide" is inside other words
+    [InlineData("myapp[1]: the server said the entry was removed", "rhel-aide")]
+    // not a change: sshd mentions its own file when it starts
+    [InlineData("sshd[900]: /etc/ssh/sshd_config line 42: Deprecated option RSAAuthentication", "rhel-ssh-config")]
+    // not a module load by a person
+    [InlineData("dracut[400]: modprobe: FATAL: Module ipmi_si not found", "rhel-kernel-modules")]
+    // switching SELinux back ON
+    [InlineData("audisp-syslog[900]: type=MAC_STATUS msg=audit(1765292400.1:9): enforcing=1 old_enforcing=0 auid=1001 ses=3 enabled=1 old-enabled=1 lsm=selinux res=1", "rhel-selinux-disabled")]
+    // the policy load at every boot
+    [InlineData("audisp-syslog[900]: type=MAC_POLICY_LOAD msg=audit(1765292400.1:3): auid=4294967295 ses=4294967295 lsm=selinux res=1", "rhel-selinux-policy")]
+    [InlineData("myapp[1]: xfs_rpm helper installed", "rhel-software")]
+    public void MessagesThatOnlyLookLikeAFindingAreNotReported(string line, string rule) =>
+        Assert.DoesNotContain(rule, RulesFor(H + line));
+
+    [Theory]
+    [InlineData("sshd[2211]: Accepted publickey for root from 10.0.0.5 port 51234 ssh2", "rhel-root-login")]
+    [InlineData("login[1200]: ROOT LOGIN ON tty1", "rhel-root-login")]
+    [InlineData("sudo[3100]:      bob : TTY=pts/0 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/sbin/setenforce 0", "rhel-selinux-disabled")]
+    [InlineData("sudo[3100]:      bob : TTY=pts/0 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/sbin/modprobe usb-storage", "rhel-kernel-modules")]
+    [InlineData("sudo[3100]:      bob : TTY=pts/0 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/bin/vi /etc/ssh/sshd_config", "rhel-ssh-config")]
+    [InlineData("mfetpd[700]: McAfee Endpoint Security threat detected in /tmp/x", "rhel-av")]
+    [InlineData("clamd[8200]: clamd daemon stopped", "rhel-av-disabled")]
+    [InlineData("audisp-syslog[900]: type=MAC_STATUS msg=audit(1765292400.1:9): enforcing=0 old_enforcing=1 auid=1001 ses=3", "rhel-selinux-disabled")]
+    public void TheRealThingStillIs(string line, string rule) =>
+        Assert.Contains(rule, RulesFor(H + line));
 
     [Fact]
     public void KeyedAuditEventsGoByTheirKeyExactNameFirst()
@@ -161,7 +229,7 @@ public sealed class EventKindTests
         var newest = new Dictionary<Shape, MessageRow>
         {
             [odd] = new(1, t, "10.0.0.31", "rhel02", 6, null, "started worker 4", "<30>Dec  9 10:00:00 rhel02 myapp[1]: started worker 4"),
-            [mine] = new(2, t, "10.0.0.31", "rhel02", 6, null, "x", "<30>Dec  9 10:00:00 rhel02 backupd[1]: Failed password for root from 10.9.9.9 port 1 ssh2"),
+            [mine] = new(2, t, "10.0.0.31", "rhel02", 6, null, "x", "<30>Dec  9 10:00:00 rhel02 backupd[1]: ROOT LOGIN ON tty9"),
         };
         var senders = new List<SenderCount>
         {

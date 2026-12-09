@@ -1,5 +1,5 @@
 {
-  "catalog_version": 5,
+  "catalog_version": 6,
   "about": "Watchlist for the weekly audit packet and alerts. Each rule names the NIST SP 800-53 Rev 5 controls it serves and where the event comes from. Edit freely: set enabled=false to switch a rule off, change thresholds, or add rules. Every change to this file is recorded in the audit log.",
   "flags_explained": {
     "always": "every occurrence is listed",
@@ -1513,7 +1513,7 @@
       "platform": "rhel",
       "title": "Repeated failed logins for one account (ssh, console, PAM)",
       "match": {
-        "text": "Failed password for|authentication failure;|Invalid user|FAILED LOGIN|res=failed.*(USER_AUTH|USER_LOGIN)|(USER_AUTH|USER_LOGIN).*res=failed"
+        "text": "sshd(\\[\\d+\\])?: Failed (password|keyboard-interactive\\S*) for|pam_\\w+\\((?!sshd:)[^)]+:auth\\): authentication failure;"
       },
       "severity": "high",
       "flag": "threshold",
@@ -1533,14 +1533,15 @@
         "group_by": [
           "user"
         ]
-      }
+      },
+      "note": "One line per failed attempt: sshd's own 'Failed password' line for SSH, and the PAM 'authentication failure' line for everything else (console, su, sudo, desktop). The other lines the same attempt produces (PAM's line for sshd, 'Invalid user', FAILED LOGIN, the audit record) are not counted, so one wrong password counts once."
     },
     {
       "id": "rhel-ssh-failures-source",
       "platform": "rhel",
       "title": "Repeated failed logins from one source address",
       "match": {
-        "text": "Failed password for|Invalid user"
+        "text": "sshd(\\[\\d+\\])?: Failed (password|keyboard-interactive\\S*) for"
       },
       "severity": "high",
       "flag": "threshold",
@@ -1558,7 +1559,8 @@
         "group_by": [
           "source_ip"
         ]
-      }
+      },
+      "note": "One line per failed SSH attempt, so one wrong password counts once."
     },
     {
       "id": "rhel-faillock",
@@ -1584,7 +1586,7 @@
       "platform": "rhel",
       "title": "Direct root login",
       "match": {
-        "text": "Accepted \\S+ for root|session opened for user root by \\(uid=0\\)|ROOT LOGIN"
+        "text": "sshd(\\[\\d+\\])?: Accepted \\S+ for root from|ROOT LOGIN"
       },
       "severity": "high",
       "flag": "always",
@@ -1595,7 +1597,8 @@
       "sources": [
         "DISA RHEL 8 STIG (auditd rules)"
       ],
-      "enabled": true
+      "enabled": true,
+      "note": "A login as root over SSH or at the console. Sessions opened for root by cron, systemd or sudo are not logins and are not listed."
     },
     {
       "id": "rhel-login-after-hours",
@@ -1803,7 +1806,7 @@
       "platform": "rhel",
       "title": "Audit rules or configuration changed",
       "match": {
-        "text": "type=CONFIG_CHANGE|type=SYSCALL\\b.*\\bkey=\"?(audit_rules_modification|audit-config|auditconfig)|auditctl"
+        "text": "type=CONFIG_CHANGE(?!.*\\bauid=4294967295\\b)|type=SYSCALL\\b.*\\bkey=\\\"?(audit_rules_modification|audit-config|auditconfig)|COMMAND=\\S*auditctl\\b"
       },
       "severity": "high",
       "flag": "always",
@@ -1815,7 +1818,8 @@
       "sources": [
         "DISA RHEL 8 STIG (auditd rules)"
       ],
-      "enabled": true
+      "enabled": true,
+      "note": "Changes made by a logged-in user. The records written when the system itself loads the audit rules at boot (no login user) are not listed."
     },
     {
       "id": "rhel-audit-space",
@@ -1858,7 +1862,7 @@
       "platform": "rhel",
       "title": "SELinux set to permissive or disabled",
       "match": {
-        "text": "setenforce|type=MAC_STATUS.*enforcing=0|SELinux.*permissive"
+        "text": "COMMAND=\\S*setenforce\\b|type=MAC_STATUS.*\\benforcing=0|SELinux.*permissive"
       },
       "severity": "high",
       "flag": "always",
@@ -1876,7 +1880,7 @@
       "platform": "rhel",
       "title": "SELinux policy or boolean changed",
       "match": {
-        "text": "type=MAC_POLICY_LOAD|type=MAC_CONFIG_CHANGE|semanage|setsebool"
+        "text": "type=MAC_POLICY_LOAD(?!.*\\bauid=4294967295\\b)|type=MAC_CONFIG_CHANGE|COMMAND=\\S*(semanage|setsebool)\\b"
       },
       "severity": "medium",
       "flag": "always",
@@ -1887,7 +1891,8 @@
       "sources": [
         "DISA RHEL 8 STIG (auditd rules)"
       ],
-      "enabled": true
+      "enabled": true,
+      "note": "Policy loads by a logged-in user. The load at every boot (no login user) is not listed."
     },
     {
       "id": "rhel-selinux-denials",
@@ -1912,7 +1917,7 @@
       "platform": "rhel",
       "title": "Kernel module loaded or removed",
       "match": {
-        "text": "type=SYSCALL\\b.*\\bkey=\"?(module_chng|modules|kernel_modules|module-load|module-unload)|init_module|finit_module|delete_module|insmod|rmmod|modprobe"
+        "text": "type=SYSCALL\\b.*\\bkey=\\\"?(module_chng|modules|kernel_modules|module-load|module-unload)|\\bSYSCALL=(f?init_module|delete_module)\\b|COMMAND=\\S*(modprobe|insmod|rmmod)\\b"
       },
       "severity": "high",
       "flag": "always",
@@ -2027,7 +2032,7 @@
       "platform": "rhel",
       "title": "Software installed, updated or removed",
       "match": {
-        "text": "type=SOFTWARE_UPDATE|(yum|dnf)(\\[\\d+\\])?: (Installed|Erased|Updated|Upgraded)|rpm.*(installed|erased)"
+        "text": "type=SOFTWARE_UPDATE|\\b(yum|dnf)(\\[\\d+\\])?: (Installed|Erased|Updated|Upgraded)|\\brpm(\\[\\d+\\])?: .*(installed|erased)"
       },
       "severity": "medium",
       "flag": "always",
@@ -2047,7 +2052,7 @@
       "platform": "rhel",
       "title": "AIDE found file changes",
       "match": {
-        "text": "AIDE.*(found differences|changed|added|removed)|aide.*(differences|mismatch)"
+        "text": "\\bAIDE\\b.*(found differences|changed|added|removed)|\\baide(\\[\\d+\\])?: .*(differences|mismatch)"
       },
       "severity": "high",
       "flag": "always",
@@ -2065,7 +2070,7 @@
       "platform": "rhel",
       "title": "Antivirus detection",
       "match": {
-        "text": "(clamd|ClamAV|freshclam|mfetp|ENS|McAfee|Trellix).*(FOUND|detected|infected|threat|quarantin)"
+        "text": "\\b(clamd|clamav|clamscan|freshclam|mfetpd?|mfeespd|McAfee|Trellix)\\b.*(FOUND|detected|infected|threat|quarantin)"
       },
       "severity": "high",
       "flag": "always",
@@ -2082,7 +2087,7 @@
       "platform": "rhel",
       "title": "Antivirus stopped or disabled",
       "match": {
-        "text": "(clamd|mfetp|McAfee|Trellix|ENS).*(stopped|disabled|not running|failed)"
+        "text": "\\b(clamd|mfetpd?|mfeespd|McAfee|Trellix)\\b.*(stopped|disabled|not running|failed)"
       },
       "severity": "high",
       "flag": "always",
@@ -2117,7 +2122,7 @@
       "platform": "rhel",
       "title": "SSH server configuration changed",
       "match": {
-        "text": "type=SYSCALL\\b.*\\bkey=\"?sshd_config|/etc/ssh/sshd_config"
+        "text": "type=SYSCALL\\b.*\\bkey=\\\"?sshd_config|COMMAND=.*\\bsshd_config\\b"
       },
       "severity": "high",
       "flag": "always",
@@ -2128,7 +2133,8 @@
       "sources": [
         "RHEL 8 security hardening guide"
       ],
-      "enabled": true
+      "enabled": true,
+      "note": "A write caught by an audit watch with the key sshd_config, or a sudo command that names the file. sshd's own start-up messages about the file are not changes."
     },
     {
       "id": "rhel-boot-shutdown",

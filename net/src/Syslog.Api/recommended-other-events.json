@@ -54,7 +54,8 @@
    "examples": [
     "<86>Dec  9 10:00:00 rhel01 sshd[2211]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=10.0.0.5  user=bob"
    ],
-   "search": "authentication failure"
+   "search": "authentication failure",
+   "note": "Counted for the console, su, sudo and desktop logins. From sshd it repeats sshd's own line, so it is not counted twice."
   },
   {
    "id": "faillock",
@@ -88,7 +89,8 @@
    "examples": [
     "<86>Dec  9 10:00:00 rhel01 login[1200]: FAILED LOGIN 1 FROM tty1 FOR bob, Authentication failure"
    ],
-   "search": "FAILED LOGIN"
+   "search": "FAILED LOGIN",
+   "note": "Kept for context. The PAM line for the same attempt is the one counted."
   },
   {
    "id": "console-login",
@@ -165,7 +167,7 @@
    "examples": [
     "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=USER_AUTH msg=audit(1765292400.123:456): pid=2211 uid=0 auid=4294967295 ses=4294967295 subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 msg='op=PAM:authentication grantors=? acct=\"bob\" exe=\"/usr/sbin/sshd\" hostname=10.0.0.5 addr=10.0.0.5 terminal=ssh res=failed'"
    ],
-   "note": "The same failed attempt usually also arrives as an sshd or PAM line.",
+   "note": "Kept for context. The sshd or PAM line for the same attempt is the one counted, so one wrong password counts once.",
    "search": "USER_AUTH"
   },
   {

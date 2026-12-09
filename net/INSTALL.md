@@ -1,13 +1,13 @@
 # Witness: installing beside the production server
 
-Release 0.16.0. The new server runs on the SAME machine as the current
+Release 0.16.1. The new server runs on the SAME machine as the current
 (production) syslog server until cutover, on its own ports, so the two never
 compete: the current server keeps UDP 514; the new one uses UDP 5514 and
 TCP 5468. Everything is one program, `SyslogServer.exe`, plus PostgreSQL.
 
 ## Upgrading (the production server today): one command
 
-0.16.0 brings everything since 0.3.1: the web console (an overview page, alerts
+0.16.1 brings everything since 0.3.1: the web console (an overview page, alerts
 with desktop notifications, reports with sign-off, search, senders, the
 watchlist with a rule tester, live messages, rules, users, settings, system log,
 over https), real-time alerts (e-mail within seconds, and
@@ -16,14 +16,14 @@ copy-ready logbook entry and one logbook line per incident), failed-login bursts
 lockouts and correlations, review sign-off, backups with a weekly restore test,
 health alerts, host names, and per-host daily log files. Collection is unchanged.
 
-1. Right-click `witness_0.16.0.zip`, Extract All, and type `C:\` as the
-   destination. That gives `C:\witness_0.16.0\SyslogServer.exe`.
+1. Right-click `witness_0.16.1.zip`, Extract All, and type `C:\` as the
+   destination. That gives `C:\witness_0.16.1\SyslogServer.exe`.
 2. PowerShell **as administrator**:
 
-       cd C:\witness_0.16.0
+       cd C:\witness_0.16.1
        .\SyslogServer.exe upgrade
 
-   (Afterwards `C:\witness_0.16.0` can be deleted; the program runs from `C:\SyslogV2`.)
+   (Afterwards `C:\witness_0.16.1` can be deleted; the program runs from `C:\SyslogV2`.)
 
 It does every step and prints one line per step:
 - finds the installed Witness (from the service), checks the new settings;
@@ -67,7 +67,27 @@ for (up to 14 days back) and last week's packet, and e-mails them.
 - Still changed on the server: ports, the database connection, the console
   certificate, the mail server, backups and how long messages are kept.
 
-## What changed in the watchlist (0.16.0)
+## What changed in the watchlist (0.16.1)
+
+A review of every RHEL rule for patterns that matched more than they should:
+
+- **One wrong password was counted two to four times.** RHEL logs several lines
+  for one failed attempt (sshd's line, PAM's line, "Invalid user", the audit
+  record), and the failed-login rules counted each. A single mistyped password
+  could reach "3 failures". Now one line per attempt counts: sshd's own line for
+  SSH, PAM's line for the console, su, sudo and desktop logins.
+- **"Direct root login" listed every cron job and service** that opens a session
+  for root. It now lists only a login as root over SSH or at the console.
+- **Antivirus rules matched network messages**, because "ens" (as in the
+  interface name ens192) was read as the antivirus product name.
+- **Messages at boot were reported as changes**: the audit rules and SELinux
+  policy being loaded, and sshd mentioning its own configuration file. Only a
+  change by a logged-in user is listed now.
+- **Switching SELinux back to enforcing** was reported as switching it off.
+- The AIDE, software and kernel-module rules no longer match those words inside
+  other words or in unrelated messages.
+
+In 0.16.0:
 
 - **"Account locked by faillock" fired without a lockout.** The rule matched any
   message that mentioned faillock, and every successful login on RHEL 8 lists
@@ -416,8 +436,8 @@ and in `pg_hba.conf` keep only the `127.0.0.1/32` and `::1/128` lines
 (This section is for a first installation only. To upgrade an installed Witness,
 do not copy files: use the upgrade command at the top of this file.)
 
-Unzip `witness_0.16.0.zip` anywhere. It contains one folder,
-`witness_0.16.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
+Unzip `witness_0.16.1.zip` anywhere. It contains one folder,
+`witness_0.16.1`. Copy **the contents of that folder** into `C:\SyslogV2`,
 so that you have `C:\SyslogV2\SyslogServer.exe` (not one folder deeper).
 
 Upgrading from 0.3.0: copy the new files over the old ones, but keep your
@@ -546,8 +566,13 @@ changing the existing output to the old server:
 - `add-witness-to-nxlog.ps1` installs it. Copy the `nxlog` folder to the
   machine and, in PowerShell as administrator, in that folder:
 
-      .\add-witness-to-nxlog.ps1                     on this server
-      .\add-witness-to-nxlog.ps1 -Server SERVER_IP   on every other machine
+      powershell -ExecutionPolicy Bypass -File .\add-witness-to-nxlog.ps1
+      powershell -ExecutionPolicy Bypass -File .\add-witness-to-nxlog.ps1 -Server SERVER_IP
+
+  The first form is for this server, the second for every other machine. The
+  script works on the machine it is run on (it changes that machine's NXLog
+  and restarts that machine's NXLog service), so it is run once on each. The
+  folder can sit on a file share and be run from there.
 
   It leaves out the logs a machine does not have, adds one `include` line to
   `nxlog.conf` (the original is kept as `nxlog.conf.before-witness`), has NXLog

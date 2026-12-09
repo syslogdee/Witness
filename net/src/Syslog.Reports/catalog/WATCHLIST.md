@@ -8,7 +8,7 @@ NIST 800-53 sets *which kinds* of events to log and review (AU-2, AU-6, AC-2 and
 
 **Site settings:** business hours 06:00–18:00, Mon, Tue, Wed, Thu, Fri; baseline 6 weeks; privileged accounts: none yet; service accounts: none yet; critical hosts: none yet.
 
-Catalog version 5; 103 of 103 rules active; file SHA-256 `8ac299974d8b55f2fb959eaa9e6115262f244788929319bdf10c75c5fd3c7bcf`.
+Catalog version 6; 103 of 103 rules active; file SHA-256 `cf89c7d9e6c456562f61609bb95f63a3b27ade5de34d0c03998305c917551fbe`.
 
 ## Windows (53 rules)
 
