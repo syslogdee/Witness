@@ -25,6 +25,8 @@ public sealed record ApiContext(string DataDirectory, string HealthFile, string 
     public string SiteSettingsPath { get; init; } = Path.Combine(DataDirectory, "site-settings.json");
     /// <summary>Where the watchlist choices set from the console are kept. Null: the console cannot change the watchlist.</summary>
     public string? WatchlistSiteFile { get; init; }
+    /// <summary>Whether routing rules run on this server (Routing:Enabled).</summary>
+    public bool RoutingEnabled { get; init; }
     /// <summary>Where sender names set from the console are kept.</summary>
     public string AliasFile { get; init; } = Path.Combine(DataDirectory, "host-aliases.json");
     public string Version { get; init; } = typeof(ApiContext).Assembly.GetName().Version?.ToString(3) ?? "";

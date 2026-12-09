@@ -40,7 +40,7 @@ export function Settings() {
             onChange={(v) => setPrefs({ zone: v as Zone })} />
           <Pick label="Rows" value={prefs.density} options={[["compact", "Compact (more on screen)"], ["roomy", "Roomy (easier to read)"]]}
             onChange={(v) => setPrefs({ density: v as Density })} />
-          <p className="text-dim">Saved in this browser only. Filters on Search, Senders and Watchlist are remembered the same way.</p>
+          <p className="text-dim">Saved in this browser only. Filters on Search, Senders and Audit rules are remembered the same way.</p>
         </Card>
         <Card title="Session">
           <Row k="Signed in as" v={`${sessionUser() ?? "—"} (${getRole() ?? "—"})`} />
@@ -69,15 +69,13 @@ export function Settings() {
       </div>
 
       {admin && (
-        <div className="max-w-6xl mt-4">
-          <div className="flex items-baseline gap-2 mb-2">
-            <h2 className="font-semibold text-[13px]">Settings in effect</h2>
-            <span className="text-dim">Apart from "Reports and e-mail" above, these are read-only: change them in appsettings.json on the server, then restart the Witness service. Passwords and secrets show only whether they are set.</span>
-          </div>
+        <details className="max-w-6xl mt-4">
+          <summary className="cursor-pointer select-none text-dim hover:text-ink">Advanced: every setting in effect (read-only)</summary>
+          <p className="text-dim my-2">Change these in appsettings.json on the server, then restart the Witness service. Passwords and secrets show only whether they are set.</p>
           {err && <div className="text-danger">{err}</div>}
           <div className="grid gap-3 lg:grid-cols-2">
             {sections.map(([name, value]) => (
-              <details key={name} className="card p-3" open={["Udp", "Tcp", "Email", "Alerts", "Backup"].includes(name)}>
+              <details key={name} className="card p-3">
                 <summary className="cursor-pointer font-semibold select-none">{name}</summary>
                 <div className="mt-2 space-y-0.5">
                   {flatten(value).map(([k, v]) => <Row key={k} k={k} v={<span className="font-mono break-all">{v}</span>} />)}
@@ -85,7 +83,7 @@ export function Settings() {
               </details>
             ))}
           </div>
-        </div>
+        </details>
       )}
     </div>
   );

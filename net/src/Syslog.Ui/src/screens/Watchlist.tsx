@@ -95,7 +95,7 @@ export function Watchlist() {
             <button className={`tab ${tab === "coverage" ? "tab-active" : ""}`} onClick={() => setTab("coverage")}>Event coverage</button>
           </div>
           <span className="flex-1" />
-          <span className="text-dim font-mono truncate" title={w.sha256 ?? ""}>{w.path}{w.modified ? ` · changed ${dt(w.modified)}` : ""}</span>
+          <span className="text-dim" title={`${w.path}\nSHA-256 ${w.sha256 ?? ""}`}>{w.modified ? `Last changed ${dt(w.modified)}` : ""}</span>
           <button className="btn" onClick={() => void load()}>Reload</button>
         </div>
         {w.problem && <div className="text-danger">The watchlist file has a mistake. Live alerts keep using the last good version, and reports fail until it is fixed: {w.problem}</div>}
@@ -195,7 +195,7 @@ const SITE_MUTATION = `mutation($s:String,$e:String,$d:[String!],$p:[String!],$v
 const lines = (t: string) => t.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
 
 function ChangedHere() {
-  return <span className="text-accent" title="Changed in the console. watchlist.json on the server still has the original.">changed here</span>;
+  return <span className="inline-block align-middle ml-1 px-1.5 rounded border border-accent/50 text-accent text-[11px] leading-[18px] cursor-default select-none" title="Changed in the console. watchlist.json on the server still has the original.">changed here</span>;
 }
 
 /** A number of minutes with its own Save, shown only once it differs. */

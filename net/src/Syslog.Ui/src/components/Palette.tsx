@@ -5,7 +5,7 @@ import { useConsole } from "../state/Console";
 import { useUi } from "../state/Ui";
 
 const PAGES: [Screen, string][] = [["overview", "Overview"], ["live", "Live"], ["search", "Search"], ["alerts", "Alerts"], ["reports", "Reports"],
-  ["senders", "Senders"], ["watchlist", "Watchlist"], ["rules", "Rules"], ["system", "System log"], ["users", "Users"], ["settings", "Settings"], ["wall", "Wall display"]];
+  ["senders", "Senders"], ["watchlist", "Audit rules (watchlist)"], ["rules", "Routing"], ["system", "System log"], ["users", "Users"], ["settings", "Settings"], ["wall", "Wall display"]];
 interface Item { kind: string; label: string; hint?: string; run: () => void; }
 
 /** The jump box (Ctrl+K): type a page, a sender, a saved search, or anything to search the messages for. */

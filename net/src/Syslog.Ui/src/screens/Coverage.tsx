@@ -33,6 +33,7 @@ export function CoveragePanel() {
   const [platform, setPlatform] = useState("");
   const [status, setStatus] = useState("");
   const [category, setCategory] = useState("");
+  const [allQuiet, setAllQuiet] = useState(false);
   useEffect(() => {
     let live = true;
     setD(null);
@@ -58,11 +59,14 @@ export function CoveragePanel() {
   const pick = (key: string) => { setPlatform(key); setStatus(""); setCategory(""); };
   return (
     <div className="flex-1 overflow-auto p-3 text-[12px] space-y-3">
-      <div className="text-dim max-w-5xl">
-        The events worth collecting from each kind of sender, set against this server: whether a watchlist rule looks at each one, and whether any host
-        sent it in the period. The lists come from published hardening guidance (the Windows and RHEL security baselines and the Cisco message guide).
-        They cover things you may not run, so some entries not arriving is normal.
-      </div>
+      <details className="text-dim max-w-5xl">
+        <summary className="cursor-pointer select-none hover:text-ink">What should arrive from each kind of sender, and whether a rule looks at it.</summary>
+        <div className="mt-1">
+          The lists come from published hardening guidance (the Windows and RHEL security baselines and the Cisco message guide). They cover things you
+          may not run, so some entries not arriving is normal. "Arriving, not on the watchlist" is stored and searchable but never reported; for routine
+          messages that is how it should be.
+        </div>
+      </details>
       {d.problem && <div className="text-danger">{d.problem}</div>}
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex" role="tablist" aria-label="Kind of sender">
@@ -103,12 +107,15 @@ export function CoveragePanel() {
         </div>
       ) : p.key === "rhel" && p.noAuditRecords.length > 0 ? (
         <div className="card p-3 border-warn/60">
-          <b>Audit records reach this server from {p.auditSenders} of {p.senders} Linux senders.</b> None arrived from the {p.noAuditRecords.length === 1 ? "one" : p.noAuditRecords.length} below,
-          so the rules that read audit records see nothing from {p.noAuditRecords.length === 1 ? "it" : "them"}. A sender that is not a RHEL host (an appliance, a hypervisor) can be ignored.
+          <b>Audit records reach this server from {p.auditSenders} of {p.senders} Linux senders.</b> None arrived from the other {(p.senders - p.auditSenders).toLocaleString()}{p.senders - p.auditSenders > p.noAuditRecords.length ? ` (the busiest ${p.noAuditRecords.length} are below)` : ""},
+          so the rules that read audit records see nothing from {p.senders - p.auditSenders === 1 ? "it" : "them"}. A sender that is not a RHEL host (an appliance, a hypervisor) can be ignored.
           <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
-            {p.noAuditRecords.map((s) => (
+            {(allQuiet ? p.noAuditRecords : p.noAuditRecords.slice(0, 8)).map((s) => (
               <span key={s.ip}><Pivot kind="ip" value={s.ip}>{s.host}</Pivot>{s.host !== s.ip && <span className="text-dim font-mono"> {s.ip}</span>}<span className="text-dim"> · {s.messages.toLocaleString()}</span></span>
             ))}
+            {!allQuiet && p.noAuditRecords.length > 8 && (
+              <button type="button" className="underline decoration-dotted hover:text-accent" onClick={() => setAllQuiet(true)}>and {p.noAuditRecords.length - 8} more</button>
+            )}
           </div>
         </div>
       ) : null}

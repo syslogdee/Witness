@@ -35,6 +35,7 @@ public sealed partial class ApiService(Settings settings, ILogger<ApiService> lo
                 Email = settings.Email,
                 SiteSettingsPath = settings.SiteSettingsFile,
                 WatchlistSiteFile = settings.WatchlistSiteFile,
+                RoutingEnabled = settings.Routing.Enabled,
                 SettingsJson = () => System.Text.Json.JsonSerializer.Serialize(settings),
                 Certificate = cert,
             };

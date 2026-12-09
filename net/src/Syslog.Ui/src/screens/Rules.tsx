@@ -17,6 +17,8 @@ export function Rules() {
   const [saving, setSaving] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const writable = canWriteRules();
+  const [routingOn, setRoutingOn] = useState<boolean | null>(null);
+  useEffect(() => { gql<{ service: { routingEnabled: boolean } }>(`{ service { routingEnabled } }`).then((d) => setRoutingOn(d.service.routingEnabled)).catch(() => setRoutingOn(null)); }, []);
 
   async function load(select?: string) {
     setLoading(true);
@@ -91,10 +93,16 @@ export function Rules() {
         {!writable && <span className="text-[12px] text-warn">read-only (needs Operator/Admin)</span>}
       </div>
 
+      {routingOn === false && (
+        <div className="shrink-0 px-3 py-2 text-[12px] border-b border-edge text-warn">
+          Routing is switched off on this server, so none of these rules run. That is deliberate while Witness runs beside the old server.
+          It is switched on in appsettings.json (Routing, Enabled) and takes a restart of the Witness service.
+        </div>
+      )}
       <StateSlot loading={loading} error={error} empty={!loading && (catalog?.rules.length ?? 0) === 0 && !draft} onRetry={() => void load()}>
         {!loading && (catalog?.rules.length ?? 0) === 0 && !draft ? (
           <div className="space-y-3">
-            <div>No routing rules yet. Routing rules forward messages, write extra log files or run collectors; security alerts come from the Watchlist, not from here.</div>
+            <div>No routing rules yet. Routing rules forward messages, write extra log files or run collectors; security alerts come from Audit rules, not from here.</div>
             {writable && (
               <div className="flex justify-center gap-2">
                 <button className="btn btn-primary" onClick={addRule}>＋ New rule</button>

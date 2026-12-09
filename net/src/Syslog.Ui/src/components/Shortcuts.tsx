@@ -3,7 +3,7 @@ import type { Screen } from "../App";
 
 export const SHORTCUTS: [string, string][] = [
   ["g o", "Overview"], ["g l", "Live"], ["g s", "Search"], ["g a", "Alerts"], ["g r", "Reports"],
-  ["g n", "Senders"], ["g w", "Watchlist"], ["Ctrl K", "Jump box: pages, senders, searches"], ["/", "Filter or search box on this page"], ["Esc", "Close a panel"], ["?", "This list"],
+  ["g n", "Senders"], ["g w", "Audit rules"], ["Ctrl K", "Jump box: pages, senders, searches"], ["/", "Filter or search box on this page"], ["Esc", "Close a panel"], ["?", "This list"],
 ];
 const GO: Record<string, Screen> = { o: "overview", l: "live", s: "search", a: "alerts", r: "reports", n: "senders", w: "watchlist" };
 

@@ -1,13 +1,13 @@
 # Witness: installing beside the production server
 
-Release 0.17.0. The new server runs on the SAME machine as the current
+Release 0.18.0. The new server runs on the SAME machine as the current
 (production) syslog server until cutover, on its own ports, so the two never
 compete: the current server keeps UDP 514; the new one uses UDP 5514 and
 TCP 5468. Everything is one program, `SyslogServer.exe`, plus PostgreSQL.
 
 ## Upgrading (the production server today): one command
 
-0.17.0 brings everything since 0.3.1: the web console (an overview page, alerts
+0.18.0 brings everything since 0.3.1: the web console (an overview page, alerts
 with desktop notifications, reports with sign-off, search, senders, the
 watchlist with a rule tester, live messages, rules, users, settings, system log,
 over https), real-time alerts (e-mail within seconds, and
@@ -16,14 +16,14 @@ copy-ready logbook entry and one logbook line per incident), failed-login bursts
 lockouts and correlations, review sign-off, backups with a weekly restore test,
 health alerts, host names, and per-host daily log files. Collection is unchanged.
 
-1. Right-click `witness_0.17.0.zip`, Extract All, and type `C:\` as the
-   destination. That gives `C:\witness_0.17.0\SyslogServer.exe`.
+1. Right-click `witness_0.18.0.zip`, Extract All, and type `C:\` as the
+   destination. That gives `C:\witness_0.18.0\SyslogServer.exe`.
 2. PowerShell **as administrator**:
 
-       cd C:\witness_0.17.0
+       cd C:\witness_0.18.0
        .\SyslogServer.exe upgrade
 
-   (Afterwards `C:\witness_0.17.0` can be deleted; the program runs from `C:\SyslogV2`.)
+   (Afterwards `C:\witness_0.18.0` can be deleted; the program runs from `C:\SyslogV2`.)
 
 It does every step and prints one line per step:
 - finds the installed Witness (from the service), checks the new settings;
@@ -44,6 +44,20 @@ there and says why; nothing after that step is done.
 
 Within a few minutes of starting, Witness makes the daily reports it has data
 for (up to 14 days back) and last week's packet, and e-mails them.
+
+## The console in 0.18.0
+
+- The top bar is shorter: Overview, Live, Search, Alerts, Reports, Senders,
+  Audit rules, and an **Admin** menu (More for other roles) holding Settings,
+  System log and Users. The Watchlist page is now called **Audit rules**; its
+  address (`#/watchlist`) and bookmarks still work.
+- **Routing** (the old "Rules" page) appears in the Admin menu only while
+  routing is switched on (`Routing:Enabled`), and says so when it is off.
+  Routing rules are separate from the audit rules: they forward messages or
+  write extra files, and are off on purpose until cutover.
+- The raw list of every setting is folded under "Advanced" on Settings; the
+  Event coverage introduction and its list of senders without audit records
+  are folded too; the Audit rules header no longer shows the server file path.
 
 ## What changed in the watchlist (0.17.0): Windows events reported as what they mean
 
@@ -79,11 +93,11 @@ does, the event was moved or the rule split:
 
 ## Settings an administrator can change in the console (0.16.0)
 
-- **Settings page, "Reports and e-mail"**: the weekly audit day, the times the
+- **Admin menu, Settings, "Reports and e-mail"**: the weekly audit day, the times the
   weekly packet and the daily report are made, whether each is e-mailed, and
   the recipients. They take effect at once, with no restart. Changing the audit
   day makes one bridging packet so no day is missed.
-- **Watchlist page**: "Change hours and account lists" for business hours and
+- **Audit rules page** (called Watchlist before 0.18.0): "Change hours and account lists" for business hours and
   the privileged, service, critical-host and ignored lists. Open a rule to
   switch it off or on, or to change the count and window of a counting rule;
   the same for a correlation. "Put back" returns a rule to what
@@ -245,7 +259,7 @@ In the console:
   **name** there: it is used from then on in the console, reports, alerts and
   the per-host log folder, is kept in `D:\SyslogV2\host-aliases.json` (laid
   over `Hosts:Aliases` from appsettings.json), and is recorded in the system log.
-- **Watchlist, "Event coverage"**: the events worth collecting from Windows
+- **Audit rules, "Event coverage"**: the events worth collecting from Windows
   hosts, RHEL hosts and network devices, set against this server: for each,
   whether a watchlist rule looks at it and how often it arrived in the last 1,
   7 or 30 days. Pick the kind of sender at the top. "On the watchlist, not
@@ -255,7 +269,7 @@ In the console:
   that is on neither list. The page also says when nothing at all arrives from
   one kind of sender, when the Windows log name cannot be read, and which
   Linux senders send no audit records (the audit syslog plugin is off there).
-- **Watchlist**: the rules and correlations in `watchlist.json`, with what each
+- **Audit rules**: the rules and correlations in `watchlist.json` (the watchlist), with what each
   matches, its threshold, NIST controls and sources. "Test a message": paste a
   syslog line, or a message from Search with its event ID, to see which rules
   it matches, the account and address they would record, and whether it counts
@@ -312,7 +326,7 @@ In the console:
 - Every page has its own address (for example `https://<server>:8443/#/alerts`),
   so the browser's back button and bookmarks work, and signing in again after a
   reload returns to the same page.
-- **Rules** (routing rules, and Import Kiwi backup),
+- **Routing**, in the Admin menu while routing is on (routing rules, and Import Kiwi backup),
 **System log** (sign-ins, rule and user changes, acknowledgements, sign-offs and
 sender names; filter by words and category, with successful sign-ins hidden
 unless asked for), **Users** (Admin, Operator,
@@ -468,8 +482,8 @@ and in `pg_hba.conf` keep only the `127.0.0.1/32` and `::1/128` lines
 (This section is for a first installation only. To upgrade an installed Witness,
 do not copy files: use the upgrade command at the top of this file.)
 
-Unzip `witness_0.17.0.zip` anywhere. It contains one folder,
-`witness_0.17.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
+Unzip `witness_0.18.0.zip` anywhere. It contains one folder,
+`witness_0.18.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
 so that you have `C:\SyslogV2\SyslogServer.exe` (not one folder deeper).
 
 Upgrading from 0.3.0: copy the new files over the old ones, but keep your

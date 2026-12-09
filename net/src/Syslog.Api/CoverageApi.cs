@@ -344,7 +344,8 @@ public sealed class CoverageQueries
             }).ToList();
             var here = key == "network"
                 ? bySender.Where(s => s.Cisco > 0).ToList()
-                : bySender.Where(s => s.Audit + s.Other > 0 && s.Audit + s.Other >= s.Cisco && s.Audit + s.Other >= s.Windows).ToList();
+                // A sender that sends any audit record is a Linux host, whatever else it also sends.
+                : bySender.Where(s => s.Audit > 0 || (s.Other > 0 && s.Other >= s.Cisco && s.Other >= s.Windows)).ToList();
             var noAudit = key == "rhel"
                 ? here.Where(s => s.Audit == 0).OrderByDescending(s => s.Other).Take(50)
                       .Select(s => new QuietSenderDto(names.Name(s.Ip, s.Host), s.Ip, s.Other)).ToList()

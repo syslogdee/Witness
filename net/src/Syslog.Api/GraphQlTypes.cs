@@ -44,11 +44,12 @@ public sealed class Query
     public async Task<long> MessageCountSince([Service] MessageReader reader, DateTimeOffset since, CancellationToken ct)
         => await reader.CountAsync(since, ct).ConfigureAwait(false);
 
-    public ServiceInfo Service([Service] IConfiguration config)
+    public ServiceInfo Service([Service] IConfiguration config, [Service] ApiContext ctx)
         => new(
             Version: config["Version"] ?? typeof(Query).Assembly.GetName().Version?.ToString(3) ?? "0.0.0",
             Machine: Environment.MachineName,
-            UtcNow: DateTimeOffset.UtcNow);
+            UtcNow: DateTimeOffset.UtcNow,
+            RoutingEnabled: ctx.RoutingEnabled);
 
     [Authorize(Scopes.RulesRead)]
     public async Task<RouteCatalogDto> Routes([Service] PgRouteStore routes, CancellationToken ct)
@@ -198,7 +199,8 @@ public sealed class Mutation
     }
 }
 
-public sealed record ServiceInfo(string Version, string Machine, DateTimeOffset UtcNow);
+/// <summary>RoutingEnabled: whether routing rules run on this server (Routing:Enabled); the console hides the page when they do not.</summary>
+public sealed record ServiceInfo(string Version, string Machine, DateTimeOffset UtcNow, bool RoutingEnabled = false);
 public sealed record RouteCatalogInfo(int Total, int Enabled, string Sha256);
 public sealed record ImportReport(int Imported, int WarningCount, IReadOnlyList<string> Warnings);
 public sealed record SystemEventDto(DateTime OccurredAt, short Severity, string Source, string Category, string Action, string Actor, string? Subject, string Detail);
