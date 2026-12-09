@@ -1,13 +1,13 @@
 # Witness: installing beside the production server
 
-Release 0.16.1. The new server runs on the SAME machine as the current
+Release 0.16.2. The new server runs on the SAME machine as the current
 (production) syslog server until cutover, on its own ports, so the two never
 compete: the current server keeps UDP 514; the new one uses UDP 5514 and
 TCP 5468. Everything is one program, `SyslogServer.exe`, plus PostgreSQL.
 
 ## Upgrading (the production server today): one command
 
-0.16.1 brings everything since 0.3.1: the web console (an overview page, alerts
+0.16.2 brings everything since 0.3.1: the web console (an overview page, alerts
 with desktop notifications, reports with sign-off, search, senders, the
 watchlist with a rule tester, live messages, rules, users, settings, system log,
 over https), real-time alerts (e-mail within seconds, and
@@ -16,14 +16,14 @@ copy-ready logbook entry and one logbook line per incident), failed-login bursts
 lockouts and correlations, review sign-off, backups with a weekly restore test,
 health alerts, host names, and per-host daily log files. Collection is unchanged.
 
-1. Right-click `witness_0.16.1.zip`, Extract All, and type `C:\` as the
-   destination. That gives `C:\witness_0.16.1\SyslogServer.exe`.
+1. Right-click `witness_0.16.2.zip`, Extract All, and type `C:\` as the
+   destination. That gives `C:\witness_0.16.2\SyslogServer.exe`.
 2. PowerShell **as administrator**:
 
-       cd C:\witness_0.16.1
+       cd C:\witness_0.16.2
        .\SyslogServer.exe upgrade
 
-   (Afterwards `C:\witness_0.16.1` can be deleted; the program runs from `C:\SyslogV2`.)
+   (Afterwards `C:\witness_0.16.2` can be deleted; the program runs from `C:\SyslogV2`.)
 
 It does every step and prints one line per step:
 - finds the installed Witness (from the service), checks the new settings;
@@ -44,6 +44,13 @@ there and says why; nothing after that step is done.
 
 Within a few minutes of starting, Witness makes the daily reports it has data
 for (up to 14 days back) and last week's packet, and e-mails them.
+
+## Fixed in 0.16.2
+
+- **Alerts, "Show the messages in Search"** now opens Search on exactly the
+  messages the alert cites (the same ones as its timeline). Before, it searched
+  for the account name on the host's display name, which often matched nothing
+  or the wrong messages. "show everything in this period" drops the limit.
 
 ## Settings an administrator can change in the console (0.16.0)
 
@@ -436,8 +443,8 @@ and in `pg_hba.conf` keep only the `127.0.0.1/32` and `::1/128` lines
 (This section is for a first installation only. To upgrade an installed Witness,
 do not copy files: use the upgrade command at the top of this file.)
 
-Unzip `witness_0.16.1.zip` anywhere. It contains one folder,
-`witness_0.16.1`. Copy **the contents of that folder** into `C:\SyslogV2`,
+Unzip `witness_0.16.2.zip` anywhere. It contains one folder,
+`witness_0.16.2`. Copy **the contents of that folder** into `C:\SyslogV2`,
 so that you have `C:\SyslogV2\SyslogServer.exe` (not one folder deeper).
 
 Upgrading from 0.3.0: copy the new files over the old ones, but keep your

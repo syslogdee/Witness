@@ -141,7 +141,8 @@ public sealed class MessageReader(string connectionString) : IMessageReader
     /// </summary>
     public async Task<IReadOnlyList<MessageDto>> SearchAsync(
         string? hostname, string? sourceIp, short? minSeverity, int? eventId, string? text,
-        DateTimeOffset? since, DateTimeOffset? until, int limit, long? beforeId, DateTimeOffset? beforeReceived, CancellationToken ct)
+        DateTimeOffset? since, DateTimeOffset? until, int limit, long? beforeId, DateTimeOffset? beforeReceived, CancellationToken ct,
+        IReadOnlyList<long>? ids = null)
     {
         limit = Math.Clamp(limit, 1, 5000);
         var where = BuildFilter(hostname, minSeverity, eventId, text);
@@ -164,6 +165,7 @@ public sealed class MessageReader(string connectionString) : IMessageReader
             extra.Add("received_at < @until");
             cmd.Parameters.AddWithValue("until", until.Value.UtcDateTime);
         }
+        AddIds(cmd, extra, ids);
         if (beforeReceived is not null && beforeId is not null)
         {
             // The console only has the time to the millisecond; the database keeps microseconds, so the
@@ -212,12 +214,12 @@ public sealed class MessageReader(string connectionString) : IMessageReader
     /// </summary>
     public async Task<long?> SearchCountAsync(
         string? hostname, string? sourceIp, short? minSeverity, int? eventId, string? text,
-        DateTimeOffset? since, DateTimeOffset? until, int seconds, CancellationToken ct)
+        DateTimeOffset? since, DateTimeOffset? until, int seconds, CancellationToken ct, IReadOnlyList<long>? ids = null)
     {
         await using var conn = new NpgsqlConnection(connectionString);
         await conn.OpenAsync(ct).ConfigureAwait(false);
         await using var cmd = conn.CreateCommand();
-        var where = SearchWhere(cmd, hostname, sourceIp, minSeverity, eventId, text, since, until);
+        var where = SearchWhere(cmd, hostname, sourceIp, minSeverity, eventId, text, since, until, ids);
         cmd.CommandText = $"SELECT count(*) FROM syslog.messages {where}";
         cmd.CommandTimeout = Math.Clamp(seconds, 1, 60);
         try
@@ -231,11 +233,22 @@ public sealed class MessageReader(string connectionString) : IMessageReader
     }
 
     /// <summary>The WHERE clause of a search (no paging), with its parameters added to <paramref name="cmd"/>.</summary>
+    /// <summary>Limits a search to given messages (the ones behind an alert). At most 2000 are used.</summary>
+    private static void AddIds(NpgsqlCommand cmd, List<string> extra, IReadOnlyList<long>? ids)
+    {
+        if (ids is { Count: > 0 })
+        {
+            extra.Add("id = ANY(@ids)");
+            cmd.Parameters.AddWithValue("ids", ids.Take(2000).ToArray());
+        }
+    }
+
     private static string SearchWhere(NpgsqlCommand cmd, string? hostname, string? sourceIp, short? minSeverity, int? eventId, string? text,
-                                      DateTimeOffset? since, DateTimeOffset? until)
+                                      DateTimeOffset? since, DateTimeOffset? until, IReadOnlyList<long>? ids = null)
     {
         var where = BuildFilter(hostname, minSeverity, eventId, text);
         var extra = new List<string>();
+        AddIds(cmd, extra, ids);
         if (!string.IsNullOrWhiteSpace(sourceIp) && System.Net.IPAddress.TryParse(sourceIp.Trim(), out var ip))
         {
             extra.Add("source_ip = @sip");
@@ -283,7 +296,7 @@ public sealed class MessageReader(string connectionString) : IMessageReader
     /// </summary>
     public async Task<(DateTimeOffset From, int BucketSeconds, long[] Counts)?> SearchHistogramAsync(
         string? hostname, string? sourceIp, short? minSeverity, int? eventId, string? text,
-        DateTimeOffset since, DateTimeOffset until, int seconds, CancellationToken ct)
+        DateTimeOffset since, DateTimeOffset until, int seconds, CancellationToken ct, IReadOnlyList<long>? ids = null)
     {
         if (until <= since)
         {
@@ -295,7 +308,7 @@ public sealed class MessageReader(string connectionString) : IMessageReader
         await using var conn = new NpgsqlConnection(connectionString);
         await conn.OpenAsync(ct).ConfigureAwait(false);
         await using var cmd = conn.CreateCommand();
-        var where = SearchWhere(cmd, hostname, sourceIp, minSeverity, eventId, text, since, until);
+        var where = SearchWhere(cmd, hostname, sourceIp, minSeverity, eventId, text, since, until, ids);
         cmd.CommandText = $"SELECT floor(extract(epoch FROM received_at) / @w)::bigint, count(*) FROM syslog.messages {where} GROUP BY 1";
         cmd.Parameters.AddWithValue("w", width);
         cmd.CommandTimeout = Math.Clamp(seconds, 1, 60);

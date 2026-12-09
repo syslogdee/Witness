@@ -228,9 +228,10 @@ public sealed class ConsoleQueries3
     /// <summary>Matches over time for a search (about 60 bars); null when it took longer than 8 seconds.</summary>
     [Authorize(Scopes.MessagesRead)]
     public async Task<HistogramDto?> SearchHistogram([Service] MessageReader reader, DateTimeOffset since, CancellationToken ct,
-        string? hostname = null, string? sourceIp = null, short? minSeverity = null, int? eventId = null, string? text = null, DateTimeOffset? until = null)
+        string? hostname = null, string? sourceIp = null, short? minSeverity = null, int? eventId = null, string? text = null, DateTimeOffset? until = null,
+        IReadOnlyList<long>? ids = null)
     {
-        var h = await reader.SearchHistogramAsync(hostname, sourceIp, minSeverity, eventId, text, since, until ?? DateTimeOffset.UtcNow, 8, ct).ConfigureAwait(false);
+        var h = await reader.SearchHistogramAsync(hostname, sourceIp, minSeverity, eventId, text, since, until ?? DateTimeOffset.UtcNow, 8, ct, ids).ConfigureAwait(false);
         return h is { } x ? new HistogramDto(x.From, x.BucketSeconds, x.Counts, x.Counts.Sum()) : null;
     }
 }

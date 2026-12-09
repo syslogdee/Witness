@@ -20,7 +20,9 @@ const RANGES: { id: string; label: string; hours: number | null }[] = [
 ];
 const PAGE = 200;
 
-export interface Filters { text: string; host: string; ip: string; sev: string; eventId: string; range: string; from: string; to: string; }
+export interface Filters { text: string; host: string; ip: string; sev: string; eventId: string; range: string; from: string; to: string;
+  /** Exact messages to show (ids, comma-separated) and what they are: set when coming from an alert. */
+  ids?: string; idsLabel?: string; }
 const EMPTY: Filters = { text: "", host: "", ip: "", sev: "", eventId: "", range: "24h", from: "", to: "" };
 
 /** A search in a few words, for the recent list and as a suggested name. */
@@ -36,7 +38,7 @@ type Hist = { from: string; bucketSeconds: number; counts: number[]; total: numb
 export function Search({ preset }: { preset?: Partial<Filters> | null }) {
   // Filters are remembered in this browser; coming from Senders or an alert starts that search.
   const { nameOf, addressesOf } = useAliases();
-  const [f, setF] = useState<Filters>(() => preset ? { ...EMPTY, ...preset } : loadFilters("search", EMPTY));
+  const [f, setF] = useState<Filters>(() => preset ? { ...EMPTY, ...preset } : { ...loadFilters("search", EMPTY), ids: "", idsLabel: "" });
   const [rows, setRows] = useState<Message[]>([]);
   const [ran, setRan] = useState<Filters | null>(null);
   const [loading, setLoading] = useState(false);
@@ -81,18 +83,19 @@ export function Search({ preset }: { preset?: Partial<Filters> | null }) {
     return {
       text: q.text.trim() || null, hostname: named.length === 1 ? null : q.host.trim() || null, sourceIp: named.length === 1 ? named[0] : q.ip.trim() || null,
       minSeverity: q.sev === "" ? null : Number(q.sev), eventId: q.eventId.trim() ? Number(q.eventId) : null,
+      ids: q.ids ? q.ids.split(",").map(Number).filter((n) => Number.isFinite(n)) : null,
       since, until, first: PAGE,
       beforeId: after ? Number(after.id) : null, beforeReceived: after ? after.receivedAt : null,
     };
   }
-  const QUERY = `query($text:String,$hostname:String,$sourceIp:String,$minSeverity:Short,$eventId:Int,$since:DateTime,$until:DateTime,$first:Int!,$beforeId:Long,$beforeReceived:DateTime){
-    searchMessages(text:$text, hostname:$hostname, sourceIp:$sourceIp, minSeverity:$minSeverity, eventId:$eventId, since:$since, until:$until,
+  const QUERY = `query($text:String,$hostname:String,$sourceIp:String,$minSeverity:Short,$eventId:Int,$since:DateTime,$until:DateTime,$first:Int!,$beforeId:Long,$beforeReceived:DateTime,$ids:[Long!]){
+    searchMessages(text:$text, hostname:$hostname, sourceIp:$sourceIp, minSeverity:$minSeverity, eventId:$eventId, since:$since, until:$until, ids:$ids,
                    first:$first, beforeId:$beforeId, beforeReceived:$beforeReceived){ ${MESSAGE_FIELDS} } }`;
 
-  const HIST = `query($text:String,$hostname:String,$sourceIp:String,$minSeverity:Short,$eventId:Int,$since:DateTime!,$until:DateTime){
-    searchHistogram(text:$text, hostname:$hostname, sourceIp:$sourceIp, minSeverity:$minSeverity, eventId:$eventId, since:$since, until:$until){ from bucketSeconds counts total } }`;
-  const COUNT = `query($text:String,$hostname:String,$sourceIp:String,$minSeverity:Short,$eventId:Int,$since:DateTime,$until:DateTime){
-    searchMessagesCount(text:$text, hostname:$hostname, sourceIp:$sourceIp, minSeverity:$minSeverity, eventId:$eventId, since:$since, until:$until) }`;
+  const HIST = `query($text:String,$hostname:String,$sourceIp:String,$minSeverity:Short,$eventId:Int,$since:DateTime!,$until:DateTime,$ids:[Long!]){
+    searchHistogram(text:$text, hostname:$hostname, sourceIp:$sourceIp, minSeverity:$minSeverity, eventId:$eventId, since:$since, until:$until, ids:$ids){ from bucketSeconds counts total } }`;
+  const COUNT = `query($text:String,$hostname:String,$sourceIp:String,$minSeverity:Short,$eventId:Int,$since:DateTime,$until:DateTime,$ids:[Long!]){
+    searchMessagesCount(text:$text, hostname:$hostname, sourceIp:$sourceIp, minSeverity:$minSeverity, eventId:$eventId, since:$since, until:$until, ids:$ids) }`;
 
   async function run(q: Filters, append: boolean) {
     if (q.eventId.trim() && !/^\d+$/.test(q.eventId.trim())) { setError("Event ID must be a number"); return; }
@@ -158,6 +161,13 @@ export function Search({ preset }: { preset?: Partial<Filters> | null }) {
         )}
         <button className="btn btn-primary" type="submit" disabled={loading}>Search</button>
         <button className="btn" type="button" onClick={() => { setF(EMPTY); setRows([]); setRan(null); setHist(null); }}>Clear</button>
+        {f.ids && (
+          <span className="inline-flex items-center gap-2 text-[12px] border border-accent/60 rounded px-2 h-8">
+            <span>Only {f.idsLabel || "the chosen messages"}</span>
+            <button type="button" className="underline decoration-dotted hover:text-accent" title="Drop the limit and show every message in this period"
+              onClick={() => open({ ...f, ids: "", idsLabel: "" })}>show everything in this period</button>
+          </span>
+        )}
         <span className="flex-1" />
         {rows.length > 0 && (
           <span className="text-[12px] text-dim">

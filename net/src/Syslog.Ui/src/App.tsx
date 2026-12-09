@@ -7,7 +7,7 @@ import { Users } from "./screens/Users";
 import { SystemLog } from "./screens/SystemLog";
 import { Settings } from "./screens/Settings";
 import { FeedProvider } from "./state/Feed";
-import { getRole, onSessionChange } from "./api/client";
+import { getRole, gql, onSessionChange } from "./api/client";
 import { Senders } from "./screens/Senders";
 import { Watchlist } from "./screens/Watchlist";
 import { Shortcuts } from "./components/Shortcuts";
@@ -55,10 +55,23 @@ export function App() {
     search: (filters) => { setPreset((p) => ({ n: (p?.n ?? 0) + 1, filters })); show("search"); },
     openSender: (address) => { setSender((p) => ({ n: (p?.n ?? 0) + 1, address })); show("senders"); },
   };
-  const alertMessages = (a: Alert) => nav.search({
-    text: a.account ?? "", host: a.host ?? "", range: "custom",
-    from: toInput(new Date(new Date(a.firstAt).getTime() - 60000).toISOString()), to: toInput(new Date(new Date(a.lastAt).getTime() + 120000).toISOString()),
-  });
+  // The messages an alert cites, exactly: the same ones its timeline shows. If they cannot be worked out
+  // (the rule was since removed, say), fall back to everything that mentions the account in the alert's period.
+  const alertMessages = async (a: Alert) => {
+    const period = {
+      range: "custom",
+      from: toInput(new Date(new Date(a.firstAt).getTime() - 60000).toISOString()), to: toInput(new Date(new Date(a.lastAt).getTime() + 120000).toISOString()),
+    };
+    try {
+      const d = await gql<{ alertEvents: { events: { id: number }[]; capped: boolean } }>(`query($i:Long!){ alertEvents(id:$i){ capped events { id } } }`, { i: a.id });
+      const ids = d.alertEvents.events.map((e) => e.id);
+      if (ids.length > 0) {
+        nav.search({ ...period, ids: ids.join(","), idsLabel: `the ${ids.length}${d.alertEvents.capped ? "+" : ""} message${ids.length === 1 ? "" : "s"} behind the alert "${a.title}"` });
+        return;
+      }
+    } catch { /* fall through */ }
+    nav.search({ ...period, text: a.account ?? a.source ?? "" });
+  };
 
   if (!role) {
     return <Login onLogin={(r) => setRoleState(r)} />;
