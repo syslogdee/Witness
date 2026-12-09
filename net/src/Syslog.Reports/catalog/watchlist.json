@@ -1,5 +1,5 @@
 {
-  "catalog_version": 3,
+  "catalog_version": 4,
   "about": "Watchlist for the weekly audit packet and alerts. Each rule names the NIST SP 800-53 Rev 5 controls it serves and where the event comes from. Edit freely: set enabled=false to switch a rule off, change thresholds, or add rules. Every change to this file is recorded in the audit log.",
   "flags_explained": {
     "always": "every occurrence is listed",
@@ -1490,7 +1490,7 @@
               400,
               410
             ],
-            "log": "Microsoft-Windows-Kernel-PnP/Device Configuration"
+            "log": "Microsoft-Windows-Kernel-PnP/*"
           }
         ]
       },
@@ -1692,7 +1692,7 @@
       "platform": "rhel",
       "title": "Audited privileged program run (auditd 'privileged' key)",
       "match": {
-        "text": "key=\\\"?privileged"
+        "text": "type=SYSCALL\\b.*\\bkey=\"?(privileged|priv_cmd|execpriv)"
       },
       "severity": "low",
       "flag": "baseline",
@@ -1746,7 +1746,7 @@
       "platform": "rhel",
       "title": "Account database files changed (/etc/passwd, shadow, group...)",
       "match": {
-        "text": "key=\"?(identity|audit_rules_usergroup_modification)"
+        "text": "type=SYSCALL\\b.*\\bkey=\"?(identity|audit_rules_usergroup_modification)"
       },
       "severity": "high",
       "flag": "always",
@@ -1765,7 +1765,7 @@
       "platform": "rhel",
       "title": "sudo configuration changed",
       "match": {
-        "text": "key=\"?(actions|privileged-actions|scope|sudoers)|visudo"
+        "text": "type=SYSCALL\\b.*\\bkey=\"?(actions|privileged-actions|scope|sudoers)|visudo"
       },
       "severity": "high",
       "flag": "always",
@@ -1802,7 +1802,7 @@
       "platform": "rhel",
       "title": "Audit rules or configuration changed",
       "match": {
-        "text": "type=CONFIG_CHANGE|key=\\\"?(audit_rules_modification|audit-config|auditconfig)|auditctl"
+        "text": "type=CONFIG_CHANGE|type=SYSCALL\\b.*\\bkey=\"?(audit_rules_modification|audit-config|auditconfig)|auditctl"
       },
       "severity": "high",
       "flag": "always",
@@ -1911,7 +1911,7 @@
       "platform": "rhel",
       "title": "Kernel module loaded or removed",
       "match": {
-        "text": "key=\\\"?(module_chng|modules|kernel_modules)|init_module|finit_module|delete_module|insmod|rmmod|modprobe"
+        "text": "type=SYSCALL\\b.*\\bkey=\"?(module_chng|modules|kernel_modules|module-load|module-unload)|init_module|finit_module|delete_module|insmod|rmmod|modprobe"
       },
       "severity": "high",
       "flag": "always",
@@ -1930,7 +1930,7 @@
       "platform": "rhel",
       "title": "System time changed",
       "match": {
-        "text": "key=\\\"?time[-_]change|adjtimex|settimeofday|clock_settime"
+        "text": "type=SYSCALL\\b.*\\bkey=\"?(time[-_]change|audit_time_rules)|adjtimex|settimeofday|clock_settime"
       },
       "severity": "medium",
       "flag": "baseline",
@@ -1947,7 +1947,7 @@
       "platform": "rhel",
       "title": "File permission, owner or attribute changes (audited)",
       "match": {
-        "text": "key=\\\"?(perm_mod|perm_chng)"
+        "text": "type=SYSCALL\\b.*\\bkey=\"?(perm_mod|perm_chng)"
       },
       "severity": "low",
       "flag": "baseline",
@@ -1965,7 +1965,7 @@
       "platform": "rhel",
       "title": "Unsuccessful file access (permission denied)",
       "match": {
-        "text": "key=\\\"?(access|unsuccesful-access|unsuccessful-access|perm_access)|exit=-13|exit=-1 "
+        "text": "type=SYSCALL\\b.*\\bkey=\"?(access|unsuccesful-access|unsuccessful-access|perm_access)|exit=-13|exit=-1 "
       },
       "severity": "medium",
       "flag": "threshold",
@@ -1991,7 +1991,7 @@
       "platform": "rhel",
       "title": "Audited file deletions",
       "match": {
-        "text": "key=\\\"?delete"
+        "text": "type=SYSCALL\\b.*\\bkey=\"?delete"
       },
       "severity": "low",
       "flag": "baseline",
@@ -2008,7 +2008,7 @@
       "platform": "rhel",
       "title": "Filesystem mounted or unmounted",
       "match": {
-        "text": "key=\\\"?(export|mount|privileged-mount)"
+        "text": "type=SYSCALL\\b.*\\bkey=\"?(export|mount|privileged-mount)"
       },
       "severity": "medium",
       "flag": "always",
@@ -2116,7 +2116,7 @@
       "platform": "rhel",
       "title": "SSH server configuration changed",
       "match": {
-        "text": "key=\\\"?sshd_config|/etc/ssh/sshd_config"
+        "text": "type=SYSCALL\\b.*\\bkey=\"?sshd_config|/etc/ssh/sshd_config"
       },
       "severity": "high",
       "flag": "always",
@@ -2164,11 +2164,105 @@
       "enabled": true
     },
     {
+      "id": "rhel-usb",
+      "platform": "rhel",
+      "title": "USB storage or other removable device connected",
+      "match": {
+        "text": "type=USER_DEVICE\\b|usb-storage \\S+ USB Mass Storage device detected|kernel: .*USB Mass Storage device detected"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "MP-7",
+        "SC-41"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (USBGuard, usb-storage)"
+      ],
+      "enabled": true,
+      "note": "The RHEL 8 STIG disables the usb-storage module and requires USBGuard, so a hit means a device was plugged in. USBGuard records arrive only when it writes to the Linux audit log (AuditBackend=LinuxAudit)."
+    },
+    {
+      "id": "rhel-app-blocked",
+      "platform": "rhel",
+      "title": "Program blocked by application allow-listing (fapolicyd)",
+      "match": {
+        "text": "type=FANOTIFY\\b.*\\bresp=2\\b|fapolicyd(\\[\\d+\\])?: .*\\bdec=deny"
+      },
+      "severity": "medium",
+      "flag": "baseline",
+      "nist": [
+        "CM-7(5)",
+        "CM-11"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (fapolicyd)"
+      ],
+      "enabled": true,
+      "note": "The RHEL counterpart of the AppLocker rule. Flagged when new or unusual for the host, because a tight policy can deny routinely."
+    },
+    {
+      "id": "rhel-cron-changed",
+      "platform": "rhel",
+      "title": "Scheduled job (cron) created, replaced or deleted",
+      "match": {
+        "text": "crontab(\\[\\d+\\])?: \\(\\S+\\) (REPLACE|DELETE)|type=SYSCALL\\b.*\\bkey=\\\"?cron\\b"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "CM-3",
+        "SI-4"
+      ],
+      "sources": [
+        "RHEL 8 security hardening guide"
+      ],
+      "enabled": true,
+      "note": "The RHEL counterpart of the Windows scheduled-task rule. Edits made with the crontab command are always logged; direct edits of /etc/cron.d need an audit watch with the key 'cron'."
+    },
+    {
+      "id": "rhel-service-failures",
+      "platform": "rhel",
+      "title": "Service failed",
+      "match": {
+        "text": "systemd(\\[1\\])?: .*(Failed to start |: Failed with result |entered failed state)"
+      },
+      "severity": "low",
+      "flag": "baseline",
+      "nist": [
+        "SI-4"
+      ],
+      "sources": [
+        "RHEL 8 security hardening guide"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "rhel-log-loss",
+      "platform": "rhel",
+      "title": "Log messages dropped, or forwarding to this server suspended",
+      "match": {
+        "text": "(rsyslogd|imjournal).*(begin to drop messages|messages lost due to rate-limiting)|rsyslogd.*action '[^']*' suspended|systemd-journald(\\[\\d+\\])?: .*Suppressed \\d+ messages|audit: backlog limit exceeded|audit_lost=[1-9]|kauditd hold queue overflow"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AU-5",
+        "AU-9"
+      ],
+      "sources": [
+        "DISA RHEL 8 STIG (auditd rules)",
+        "RHEL 8 security hardening guide"
+      ],
+      "enabled": true,
+      "note": "The host itself reports that it threw log or audit records away, or could not reach this server for a while. The messages from that time may be incomplete."
+    },
+    {
       "id": "net-login-failed",
       "platform": "network",
-      "title": "Failed device logins",
+      "title": "Failed device logins (including failed enable)",
       "match": {
-        "text": "%SEC_LOGIN-4-LOGIN_FAILED|%AAA-.*(FAIL|failed)|Login failed"
+        "text": "%SEC_LOGIN-4-LOGIN_FAILED|%AAA-.*(FAIL|failed)|Login failed|%SYS-5-PRIV_AUTH_FAIL"
       },
       "severity": "high",
       "flag": "threshold",
@@ -2303,6 +2397,49 @@
         "group_by": [
           "host",
           "source_ip"
+        ]
+      }
+    },
+    {
+      "id": "net-login-blocked",
+      "platform": "network",
+      "title": "Device blocked logins after repeated failures (quiet mode)",
+      "match": {
+        "text": "%SEC_LOGIN-1-QUIET_MODE_ON"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AC-7"
+      ],
+      "sources": [
+        "Cisco IOS system message guide"
+      ],
+      "enabled": true,
+      "note": "The network-device counterpart of an account lockout. Needs 'login block-for' configured on the device."
+    },
+    {
+      "id": "net-snmp-auth-failed",
+      "platform": "network",
+      "title": "SNMP requests with a wrong community string or user",
+      "match": {
+        "text": "%SNMP-3-AUTHFAIL"
+      },
+      "severity": "medium",
+      "flag": "threshold",
+      "nist": [
+        "SI-4",
+        "IA-3"
+      ],
+      "sources": [
+        "Cisco IOS system message guide"
+      ],
+      "enabled": true,
+      "threshold": {
+        "count": 3,
+        "window_minutes": 60,
+        "group_by": [
+          "host"
         ]
       }
     },

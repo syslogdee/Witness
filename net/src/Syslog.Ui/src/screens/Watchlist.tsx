@@ -66,7 +66,7 @@ export function Watchlist() {
             <button className={`tab ${tab === "rules" ? "tab-active" : ""}`} onClick={() => setTab("rules")}>Rules ({w.rules.length})</button>
             <button className={`tab ${tab === "correlations" ? "tab-active" : ""}`} onClick={() => setTab("correlations")}><Term k="correlation">Correlations</Term>&nbsp;({w.correlations.length})</button>
             <button className={`tab ${tab === "test" ? "tab-active" : ""}`} onClick={() => setTab("test")}>Test a message</button>
-            <button className={`tab ${tab === "coverage" ? "tab-active" : ""}`} onClick={() => setTab("coverage")}>NSA event coverage</button>
+            <button className={`tab ${tab === "coverage" ? "tab-active" : ""}`} onClick={() => setTab("coverage")}>Event coverage</button>
           </div>
           <span className="flex-1" />
           <span className="text-dim font-mono truncate" title={w.sha256 ?? ""}>{w.path}{w.modified ? ` · changed ${dt(w.modified)}` : ""}</span>

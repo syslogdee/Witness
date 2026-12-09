@@ -37,7 +37,7 @@ public static class Comparison
         var worst = 0;
         foreach (var day in days)
         {
-            var verdict = await CompareDayAsync(old, db, day, reports).ConfigureAwait(false);
+            var verdict = await CompareDayAsync(old, db, day, reports, s.Compare).ConfigureAwait(false);
             worst = Math.Max(worst, verdict == "DIFFERENCES" ? 1 : 0);
         }
         return worst;
@@ -52,7 +52,17 @@ public static class Comparison
 
     private static long Tolerance(long old) => Math.Max(2, (long)Math.Round(old * 0.001));
 
-    private static async Task<string> CompareDayAsync(OldServer old, NpgsqlConnection db, DateOnly day, string outDir)
+    /// <summary>
+    /// The condition (on syslog.messages) for "the old server is sent this message too". The old server's
+    /// Windows forwarder sends only some event logs and drops some event numbers; this server may be
+    /// sent more, and what only it receives must not be counted as if the old server could have had it.
+    /// Applies to Windows events in the tab layout, where the log name is the third field.
+    /// </summary>
+    internal const string SharedSql =
+        "(@all OR event_id IS NULL OR left(message, 14) <> E'MSWinEventLog\\t' " +
+        "OR (lower(split_part(message, E'\\t', 3)) = ANY(@logs) AND NOT (event_id = ANY(@dropped))))";
+
+    private static async Task<string> CompareDayAsync(OldServer old, NpgsqlConnection db, DateOnly day, string outDir, CompareSettings compare)
     {
         var dayText = day.ToString("yyyy-MM-dd", Inv);
         Console.WriteLine($"Comparing {dayText}...");
@@ -72,12 +82,17 @@ public static class Comparison
             e.Host = e.Host.Length > 0 ? e.Host : host;
             e.Old[hr] = e.Old.GetValueOrDefault(hr) + n;
         }
+        long notShared = 0;
         await using (var cmd = new NpgsqlCommand(
-            "SELECT to_char(date_trunc('hour', received_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD\"T\"HH24'), host(source_ip), min(hostname), count(*) " +
+            "SELECT to_char(date_trunc('hour', received_at AT TIME ZONE 'UTC'), 'YYYY-MM-DD\"T\"HH24'), host(source_ip), min(hostname), " +
+            $"count(*) FILTER (WHERE {SharedSql}), count(*) FILTER (WHERE NOT {SharedSql}) " +
             "FROM syslog.messages WHERE received_at >= @lo AND received_at < @hi GROUP BY 1, 2", db))
         {
             cmd.Parameters.AddWithValue("lo", lo);
             cmd.Parameters.AddWithValue("hi", hi);
+            cmd.Parameters.AddWithValue("all", compare.OldWindowsLogs.Length == 0);
+            cmd.Parameters.AddWithValue("logs", compare.OldWindowsLogs.Select(l => l.ToLowerInvariant()).ToArray());
+            cmd.Parameters.AddWithValue("dropped", compare.OldWindowsDroppedEvents);
             cmd.CommandTimeout = 1800;
             await using var rd = await cmd.ExecuteReaderAsync().ConfigureAwait(false);
             while (await rd.ReadAsync().ConfigureAwait(false))
@@ -86,6 +101,11 @@ public static class Comparison
                 if (Ignore.Contains(ip))
                 {
                     continue;
+                }
+                notShared += rd.GetInt64(4);
+                if (rd.GetInt64(3) == 0)
+                {
+                    continue;           // only messages the old server is not sent: nothing to compare
                 }
                 var e = S(ip);
                 e.Host = e.Host.Length > 0 ? e.Host : (rd.IsDBNull(2) ? "" : rd.GetString(2));
@@ -137,6 +157,11 @@ public static class Comparison
                           $"extra on new {results.Count(r => r.Verdict == "EXTRA ON NEW")}, " +
                           $"new only {results.Count(r => r.Verdict == "NEW ONLY")}, " +
                           $"not sending to new {results.Count(r => r.Verdict == "NOT SENDING TO NEW")}");
+        if (notShared > 0)
+        {
+            t.AppendLine(string.Create(Inv, $"Left out of the comparison: {notShared:N0} Windows events from logs or event numbers the old server is not sent ") +
+                         "(Compare:OldWindowsLogs and Compare:OldWindowsDroppedEvents in appsettings.json).");
+        }
         if (!complete)
         {
             t.AppendLine("The old server has not finished this day yet; run compare again tomorrow.");

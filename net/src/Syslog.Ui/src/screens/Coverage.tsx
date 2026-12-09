@@ -2,72 +2,125 @@ import { useEffect, useMemo, useState } from "react";
 import { gql } from "../api/client";
 import { StateSlot } from "../components/StateSlot";
 import { SortTh, useSort } from "../components/Table";
-import { Pivot } from "../state/Ui";
+import { Pivot, useUi } from "../state/Ui";
 
-interface Row { category: string; name: string; eventId: number; log: string; source: string; rules: string[]; switchedOffRules: string[]; seen: number; seenElsewhere: string | null; status: string; }
-interface Coverage {
-  listTitle: string; listUrl: string; listPublished: string; days: number; logNamesReadable: boolean; windowsMessages: number;
-  rows: Row[]; unwatched: { eventId: number; seen: number; log: string | null; source: string | null }[]; problem: string | null;
+interface Row {
+  category: string; name: string; origin: string; eventId: number | null; search: string | null; note: string | null;
+  rules: string[]; switchedOffRules: string[]; seen: number; seenElsewhere: string | null; status: string;
 }
+interface Platform {
+  key: string; title: string; messages: number; senders: number; logNamesReadable: boolean; auditSenders: number; auditMessages: number;
+  rows: Row[]; unwatched: { label: string; seen: number; detail: string | null; eventId: number | null }[];
+  noAuditRecords: { host: string; ip: string; messages: number }[];
+}
+interface Coverage { days: number; countedAt: string; platforms: Platform[]; problem: string | null; }
+
 const STATUS: Record<string, [string, string, string]> = {
   watched_arriving: ["On the watchlist and arriving", "bg-ok", "Working: the hosts send it and a rule looks at it."],
-  watched_not_arriving: ["On the watchlist, not arriving", "bg-warn", "A rule is ready, but no host sent this event in the period. Either it did not happen, or the hosts do not audit or forward it."],
-  arriving_not_watched: ["Arriving, not on the watchlist", "bg-danger", "The hosts send it and it is stored and searchable, but no rule reports or alerts on it."],
+  watched_not_arriving: ["On the watchlist, not arriving", "bg-warn", "A rule is ready, but no host sent this in the period. Either it did not happen, or the hosts do not record or forward it."],
+  arriving_not_watched: ["Arriving, not on the watchlist", "bg-accent", "The hosts send it and it is stored and searchable, but no rule reports or alerts on it. For routine messages that is how it should be."],
   neither: ["Not arriving, not on the watchlist", "bg-edge", "Not forwarded and not watched."],
+  watched_not_counted: ["On the watchlist, not counted here", "bg-edge", "A rule of your own that matches none of the kinds listed. Its hits are in the weekly packet."],
 };
+const PERIOD: Record<number, string> = { 1: "day", 7: "7 days", 30: "30 days" };
 
-/** NSA's recommended Windows events set against this server: which are on the watchlist, and which actually arrive. */
+/** The events worth collecting from each kind of sender, set against this server: which are on the watchlist, and which actually arrive. */
 export function CoveragePanel() {
+  const ui = useUi();
   const [days, setDays] = useState(7);
   const [d, setD] = useState<Coverage | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [platform, setPlatform] = useState("");
   const [status, setStatus] = useState("");
   const [category, setCategory] = useState("");
   useEffect(() => {
     let live = true;
     setD(null);
     setError(null);
-    gql<{ eventCoverage: Coverage }>(`query($d:Int!){ eventCoverage(days:$d){ listTitle listUrl listPublished days logNamesReadable windowsMessages problem
-      rows { category name eventId log source rules switchedOffRules seen seenElsewhere status } unwatched { eventId seen log source } } }`, { d: days })
+    gql<{ eventCoverage: Coverage }>(`query($d:Int!){ eventCoverage(days:$d){ days countedAt problem
+      platforms { key title messages senders logNamesReadable auditSenders auditMessages
+        rows { category name origin eventId search note rules switchedOffRules seen seenElsewhere status }
+        unwatched { label seen detail eventId } noAuditRecords { host ip messages } } } }`, { d: days })
       .then((r) => { if (live) setD(r.eventCoverage); }).catch((e: unknown) => { if (live) setError(e instanceof Error ? e.message : "Could not load the comparison"); });
     return () => { live = false; };
   }, [days]);
-  const shown = useMemo(() => (d?.rows ?? []).filter((r) => (!status || r.status === status) && (!category || r.category === category)), [d, status, category]);
-  const { sorted, sort, toggle } = useSort(shown, (r: Row, k: "category" | "name" | "id" | "log" | "seen" | "status") =>
-    k === "category" ? r.category : k === "name" ? r.name : k === "id" ? r.eventId : k === "log" ? r.log : k === "seen" ? r.seen : r.status);
+  // Open on the first kind of sender that is actually sending.
+  const p = useMemo(() => d?.platforms.find((x) => x.key === platform) ?? d?.platforms.find((x) => x.messages > 0) ?? d?.platforms[0] ?? null, [d, platform]);
+  const shown = useMemo(() => (p?.rows ?? []).filter((r) => (!status || r.status === status) && (!category || r.category === category)), [p, status, category]);
+  const { sorted, sort, toggle } = useSort(shown, (r: Row, k: "category" | "name" | "origin" | "seen" | "status") =>
+    k === "category" ? r.category : k === "name" ? r.name : k === "origin" ? (r.eventId ?? r.origin) : k === "seen" ? r.seen : r.status);
   if (!d) return <StateSlot loading={!error} error={error} />;
-  const count = (s: string) => d.rows.filter((r) => r.status === s).length;
-  const categories = [...new Set(d.rows.map((r) => r.category))].sort();
+  if (!p) return <div className="p-6 text-danger">{d.problem ?? "Nothing to show."}</div>;
+  const count = (s: string) => p.rows.filter((r) => r.status === s).length;
+  const categories = [...new Set(p.rows.map((r) => r.category))].sort();
+  const windows = p.key === "windows";
+  const period = PERIOD[days] ?? `${days} days`;
+  const pick = (key: string) => { setPlatform(key); setStatus(""); setCategory(""); };
   return (
     <div className="flex-1 overflow-auto p-3 text-[12px] space-y-3">
       <div className="text-dim max-w-5xl">
-        The {d.rows.length} Windows events in <a className="underline" href={d.listUrl} target="_blank" rel="noreferrer">{d.listTitle}</a> (published {d.listPublished}),
-        set against this server: whether a watchlist rule looks at each one, and whether any host sent it in the period. The list is written for
-        workstations and servers alike, so events for things you do not run (wireless, a certificate authority, NPS) not arriving is normal.
+        The events worth collecting from each kind of sender, set against this server: whether a watchlist rule looks at each one, and whether any host
+        sent it in the period. The lists come from published hardening guidance (the Windows and RHEL security baselines and the Cisco message guide).
+        They cover things you may not run, so some entries not arriving is normal.
       </div>
       {d.problem && <div className="text-danger">{d.problem}</div>}
-      {d.windowsMessages === 0 ? (
-        <div className="card p-3 text-warn">No message with an event ID arrived in the period, so nothing can be said about what the Windows hosts forward.</div>
-      ) : !d.logNamesReadable ? (
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex" role="tablist" aria-label="Kind of sender">
+          {d.platforms.map((x) => (
+            <button key={x.key} role="tab" aria-selected={x.key === p.key} className={`btn h-9 rounded-none first:rounded-l last:rounded-r ${x.key === p.key ? "border-accent text-accent" : ""}`} onClick={() => pick(x.key)}>
+              {x.title} <span className="text-dim">{x.messages > 0 ? x.messages.toLocaleString() : "nothing arriving"}</span>
+            </button>
+          ))}
+        </div>
+        <span className="flex-1" />
+        <span className="text-dim">
+          {p.messages.toLocaleString()} {windows ? "Windows events" : "messages"} from {p.senders} {p.senders === 1 ? "sender" : "senders"} in the last
+        </span>
+        <select className="input w-24" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Period">
+          <option value={1}>day</option><option value={7}>7 days</option><option value={30}>30 days</option>
+        </select>
+      </div>
+
+      {p.messages === 0 ? (
+        <div className="card p-3 border-warn/60">
+          <b>Nothing from {p.title === "Windows" ? "Windows hosts" : p.title.toLowerCase()} reached this server in the last {period}.</b>{" "}
+          {windows
+            ? "If the Windows forwarder is not sending to this server yet, that is expected. The list below then shows what the watchlist is ready for; come back once forwarding is set up to see what actually arrives."
+            : "If these senders are not pointed at this server yet, that is expected. The list below shows what the watchlist is ready for."}
+        </div>
+      ) : windows && !p.logNamesReadable ? (
         <div className="card p-3 border-danger/60">
-          <b>Witness cannot read the Windows log name in the messages your forwarder sends.</b> It expects the tab-separated "MSWinEventLog" layout. Rules
-          still match on the event number, so nothing is missed, but numbers used by two logs (2004 is a firewall change in one log and a Defender message in another)
-          cannot be told apart, and the "arriving" column below goes by number alone.
+          <b>Witness cannot read the Windows log name in the messages your forwarder sends.</b> It reads it from the tab-separated "MSWinEventLog" layout
+          and from JSON events. Rules still match on the event number, so nothing is missed, but numbers used by two logs (2004 is a firewall change in one
+          log and a Defender message in another) cannot be told apart, and the "arrived" column below goes by number alone.
+        </div>
+      ) : p.key === "rhel" && p.auditMessages === 0 ? (
+        <div className="card p-3 border-danger/60">
+          <b>No audit records are reaching this server from any Linux sender.</b> Every entry below marked "audit" depends on them: account and
+          permission changes, privileged commands, kernel modules, SELinux. sshd, sudo and PAM lines arrive through ordinary syslog either way.
+          On each RHEL host, check that the audit syslog plugin is installed and switched on
+          (<span className="font-mono">active = yes</span> in <span className="font-mono">/etc/audit/plugins.d/syslog.conf</span>).
+        </div>
+      ) : p.key === "rhel" && p.noAuditRecords.length > 0 ? (
+        <div className="card p-3 border-warn/60">
+          <b>Audit records reach this server from {p.auditSenders} of {p.senders} Linux senders.</b> None arrived from the {p.noAuditRecords.length === 1 ? "one" : p.noAuditRecords.length} below,
+          so the rules that read audit records see nothing from {p.noAuditRecords.length === 1 ? "it" : "them"}. A sender that is not a RHEL host (an appliance, a hypervisor) can be ignored.
+          <div className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
+            {p.noAuditRecords.map((s) => (
+              <span key={s.ip}><Pivot kind="ip" value={s.ip}>{s.host}</Pivot>{s.host !== s.ip && <span className="text-dim font-mono"> {s.ip}</span>}<span className="text-dim"> · {s.messages.toLocaleString()}</span></span>
+            ))}
+          </div>
         </div>
       ) : null}
+
       <div className="flex flex-wrap items-center gap-2">
-        {Object.entries(STATUS).map(([k, [label, dot, help]]) => (
+        {Object.entries(STATUS).filter(([k]) => k !== "watched_not_counted" || count(k) > 0).map(([k, [label, dot, help]]) => (
           <button key={k} title={help} className={`btn h-9 ${status === k ? "border-accent" : ""}`} onClick={() => setStatus(status === k ? "" : k)}>
             <span className={`w-2 h-2 rounded-full ${dot}`} />{label} <b>{count(k)}</b>
           </button>
         ))}
-        <select className="input w-56" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
+        <select className="input w-64" value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
           <option value="">all categories</option>{categories.map((c) => <option key={c}>{c}</option>)}
-        </select>
-        <span className="flex-1" />
-        <span className="text-dim">{d.windowsMessages.toLocaleString()} Windows events received in the last</span>
-        <select className="input w-24" value={days} onChange={(e) => setDays(Number(e.target.value))} aria-label="Period">
-          <option value={1}>day</option><option value={7}>7 days</option><option value={30}>30 days</option>
         </select>
       </div>
       <div className="card overflow-hidden">
@@ -77,21 +130,25 @@ export function CoveragePanel() {
               <SortTh k="status" sort={sort} toggle={toggle} className="w-[40px]">&nbsp;</SortTh>
               <SortTh k="category" sort={sort} toggle={toggle} className="w-[190px]">category</SortTh>
               <SortTh k="name" sort={sort} toggle={toggle}>event</SortTh>
-              <SortTh k="id" sort={sort} toggle={toggle} className="w-[70px]">ID</SortTh>
-              <SortTh k="log" sort={sort} toggle={toggle} className="w-[260px]">Windows log</SortTh>
-              <SortTh k="seen" sort={sort} toggle={toggle} desc className="w-[110px] text-right">arrived</SortTh>
+              <SortTh k="origin" sort={sort} toggle={toggle} className="w-[280px]">{windows ? "ID and Windows log" : "recognised by"}</SortTh>
+              <SortTh k="seen" sort={sort} toggle={toggle} desc className="w-[100px] text-right">arrived</SortTh>
               <th className="px-3 py-1.5 font-normal w-[300px]">watchlist rule</th>
             </tr>
           </thead>
           <tbody>
             {sorted.map((r, i) => (
-              <tr key={`${r.eventId}-${r.log}-${i}`} className="border-t border-edge/60">
-                <td className="px-3 py-1"><span className={`inline-block w-2 h-2 rounded-full ${STATUS[r.status]?.[1] ?? "bg-edge"}`} title={STATUS[r.status]?.[0]} /></td>
+              <tr key={`${r.name}-${r.origin}-${r.eventId}-${i}`} className="border-t border-edge/60 align-top">
+                <td className="px-3 py-1.5"><span className={`inline-block w-2 h-2 rounded-full ${STATUS[r.status]?.[1] ?? "bg-edge"}`} title={STATUS[r.status]?.[0]} /></td>
                 <td className="px-3 py-1 text-dim">{r.category}</td>
-                <td className="px-3 py-1">{r.name}</td>
-                <td className="px-3 py-1 font-mono"><Pivot kind="event" value={String(r.eventId)} /></td>
-                <td className="px-3 py-1 font-mono text-dim truncate max-w-0" title={`${r.log} · ${r.source}`}>{r.log}</td>
-                <td className="px-3 py-1 text-right font-mono">{r.seen > 0 ? r.seen.toLocaleString() : r.seenElsewhere ? <span className="text-dim font-sans" title={`This number arrives, but from the ${r.seenElsewhere} log: a different event.`}>other log</span> : "—"}</td>
+                <td className="px-3 py-1">{r.name}{r.note && <div className="text-dim">{r.note}</div>}</td>
+                <td className="px-3 py-1 font-mono text-dim truncate max-w-0" title={r.origin}>
+                  {r.eventId !== null && <><Pivot kind="event" value={String(r.eventId)} className="text-ink" />{" "}</>}{r.origin}
+                </td>
+                <td className="px-3 py-1 text-right font-mono">
+                  {r.status === "watched_not_counted" ? <span className="text-dim font-sans">not counted</span>
+                    : r.seen > 0 ? (r.search ? <button type="button" className="underline decoration-dotted decoration-edge underline-offset-2 hover:text-accent" title="Search for these messages" onClick={() => ui.search({ text: r.search!, range: days <= 1 ? "24h" : "7d" })}>{r.seen.toLocaleString()}</button> : r.seen.toLocaleString())
+                    : r.seenElsewhere ? <span className="text-dim font-sans" title={`This number arrives, but from the ${r.seenElsewhere} log: a different event.`}>other log</span> : "—"}
+                </td>
                 <td className="px-3 py-1">{r.rules.join("; ")}{r.switchedOffRules.length > 0 && <span className="text-dim">{r.rules.length ? "; " : ""}{r.switchedOffRules.join("; ")} (switched off)</span>}</td>
               </tr>
             ))}
@@ -99,17 +156,25 @@ export function CoveragePanel() {
         </table>
         {sorted.length === 0 && <div className="p-6 text-center text-dim">Nothing in this group.</div>}
       </div>
-      {d.unwatched.length > 0 && (
-        <div className="card p-3 max-w-4xl">
+      {p.unwatched.length > 0 && (
+        <div className="card p-3 max-w-5xl">
           <div className="font-semibold mb-1">Also arriving, and on neither list</div>
-          <div className="text-dim mb-2">Event IDs your hosts send that no rule looks at and NSA's list does not mention, most frequent first. Stored and searchable; worth a glance for anything you expected to be reported.</div>
-          <div className="grid grid-cols-[70px_110px_1fr] gap-x-3 gap-y-0.5 font-mono">
-            {d.unwatched.map((u) => (
-              <div key={u.eventId} className="contents"><Pivot kind="event" value={String(u.eventId)} /><span className="text-right">{u.seen.toLocaleString()}</span><span className="text-dim truncate">{u.log ?? "log not readable"}{u.source ? ` · ${u.source}` : ""}</span></div>
+          <div className="text-dim mb-2">
+            {windows ? "Event IDs your hosts send that no rule looks at and the list above does not mention" : "Programs, audit records and device messages that no rule looks at and the list above does not mention"},
+            most frequent first. Stored and searchable; worth a glance for anything you expected to be reported.
+          </div>
+          <div className="grid grid-cols-[minmax(120px,240px)_90px_1fr] gap-x-3 gap-y-0.5 font-mono">
+            {p.unwatched.map((u) => (
+              <div key={u.label} className="contents">
+                {u.eventId !== null ? <Pivot kind="event" value={String(u.eventId)} /> : <span className="truncate" title={u.label}>{u.label}</span>}
+                <span className="text-right">{u.seen.toLocaleString()}</span>
+                <span className="text-dim truncate" title={u.detail ?? ""}>{u.detail ?? ""}</span>
+              </div>
             ))}
           </div>
         </div>
       )}
+      <div className="text-dim">Counted at {new Date(d.countedAt).toLocaleTimeString()}. The count is kept for ten minutes; on a busy server the first one can take a minute.</div>
     </div>
   );
 }

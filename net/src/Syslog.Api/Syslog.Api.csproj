@@ -19,6 +19,7 @@
     <ProjectReference Include="../Syslog.Ops/Syslog.Ops.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <EmbeddedResource Include="nsa-recommended-events.json" LogicalName="nsa-recommended-events.json" />
+    <EmbeddedResource Include="recommended-windows-events.json" LogicalName="recommended-windows-events.json" />
+    <EmbeddedResource Include="recommended-other-events.json" LogicalName="recommended-other-events.json" />
   </ItemGroup>
 </Project>

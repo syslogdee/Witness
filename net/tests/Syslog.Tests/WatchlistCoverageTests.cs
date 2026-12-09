@@ -122,22 +122,25 @@ public sealed class EventCoverageTests
             [2004] = Snare("Microsoft-Windows-Windows Firewall With Advanced Security/Firewall", 2004, "fw"),      // the firewall's 2004, not Defender's
             [9999] = Snare("Application", 9999, "SomeApp"),
         };
-        var c = Syslog.Api.CoverageQueries.Build(listed, Load(), seen, samples);
-        string Status(int id) => c.Rows.Single(r => r.EventId == id).Status;
+        var c = Syslog.Api.CoverageQueries.BuildWindows(listed, Load(), seen, samples);
+        string Status(int id) => c.Rows.Single(r => r.EventId == id && r.Category != "On the watchlist only").Status;
         Assert.True(c.LogNamesReadable);
         Assert.Equal("watched_arriving", Status(4740));
         Assert.Equal("watched_not_arriving", Status(4720));
         Assert.Equal("arriving_not_watched", Status(4688));
         Assert.Equal("neither", Status(3008));
         Assert.Equal("neither", Status(2004));
-        Assert.NotNull(c.Rows.Single(r => r.EventId == 2004).SeenElsewhere);
+        Assert.NotNull(c.Rows.Single(r => r.EventId == 2004 && r.Category != "On the watchlist only").SeenElsewhere);
+        // What the watchlist looks at beyond the list is shown too: the firewall's own 2004, and 4625.
+        Assert.Equal("watched_arriving", c.Rows.Single(r => r.EventId == 2004 && r.Category == "On the watchlist only").Status);
+        Assert.Contains(c.Rows, r => r.EventId == 4625 && r.Category == "On the watchlist only" && r.Status == "watched_not_arriving");
         Assert.Equal(9999, Assert.Single(c.Unwatched).EventId);     // 4688 is on the list; 2004 (firewall) has a rule
     }
 
     [Fact]
     public void WithoutTheSnareLayoutLogNamesAreReportedAsUnreadable()
     {
-        var c = Syslog.Api.CoverageQueries.Build([("A", "Lockout", 4740, "Security", "x")], Load(),
+        var c = Syslog.Api.CoverageQueries.BuildWindows([("A", "Lockout", 4740, "Security", "x")], Load(),
             new Dictionary<int, long> { [4740] = 2 }, new Dictionary<int, string> { [4740] = "EventID=4740 A user account was locked out." });
         Assert.False(c.LogNamesReadable);
         Assert.Equal("watched_arriving", c.Rows[0].Status);

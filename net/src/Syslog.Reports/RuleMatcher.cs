@@ -74,22 +74,23 @@ public sealed class RuleMatcher
                 yield break;
             }
             var (log, provider) = Fields.WindowsOrigin(m.Message);
+            var text = Fields.WindowsText(m.Message);
             foreach (var r in candidates)
             {
                 if (!Fields.WindowsMatches(r, e, log, provider))
                 {
                     continue;
                 }
-                if (r.Match.LogonTypes.Length > 0 && Fields.LogonType(m.Message) is int lt && !r.Match.LogonTypes.Contains(lt))
+                if (r.Match.LogonTypes.Length > 0 && Fields.LogonType(text) is int lt && !r.Match.LogonTypes.Contains(lt))
                 {
                     continue;
                 }
                 // A pattern on a Windows rule is an extra condition (for example, only the events with a failure code).
-                if (r.Text is not null && !Matches(r.Text, m.Message))
+                if (r.Text is not null && !Matches(r.Text, text))
                 {
                     continue;
                 }
-                yield return (r, m.Message);
+                yield return (r, text);
             }
             yield break;
         }

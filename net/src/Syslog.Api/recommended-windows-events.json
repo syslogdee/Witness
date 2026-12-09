@@ -589,14 +589,14 @@
    "category": "External Media Detection",
    "name": "New Mass Storage Installation",
    "id": 400,
-   "log": "Microsoft-Windows-Kernel-PnP/Device Configuration",
+   "log": "Microsoft-Windows-Kernel-PnP/Configuration",
    "source": "Microsoft-Windows-Kernel-PnP"
   },
   {
    "category": "External Media Detection",
    "name": "New Mass Storage Installation",
    "id": 410,
-   "log": "Microsoft-Windows-Kernel-PnP/Device Configuration",
+   "log": "Microsoft-Windows-Kernel-PnP/Configuration",
    "source": "Microsoft-Windows-Kernel-PnP"
   },
   {
@@ -1016,14 +1016,14 @@
    "category": "PowerShell Activities",
    "name": "Get-MessageTrackingLog cmdlet",
    "id": 800,
-   "log": "Powershell",
+   "log": "Windows PowerShell",
    "source": "Microsoft-Windows-Powershell"
   },
   {
    "category": "PowerShell Activities",
    "name": "Remote Connection",
    "id": 169,
-   "log": "Powershell",
+   "log": "Windows PowerShell",
    "source": "Microsoft-Windows-Powershell"
   },
   {
@@ -1439,5 +1439,6 @@
    "log": "Microsoft-Windows-WindowsUpdateClient/Operational",
    "source": "Microsoft-Windows-WindowsUpdateClient"
   }
- ]
+ ],
+ "corrections": "Log names are the channel names a forwarder reports: Kernel-PnP 'Device Configuration' is the channel Microsoft-Windows-Kernel-PnP/Configuration, and 'Powershell' is the channel Windows PowerShell. Event 7045 comes from Service Control Manager and 1074 is in the System log."
 }

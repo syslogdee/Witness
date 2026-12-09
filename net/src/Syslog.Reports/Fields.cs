@@ -81,20 +81,79 @@ public static partial class Fields
         return m.Success && int.TryParse(m.Groups[1].ValueSpan, System.Globalization.CultureInfo.InvariantCulture, out var t) ? t : null;
     }
 
+    // NXLog's JSON output: "Channel":"Security", "SourceName":"Microsoft-Windows-...", "Message":"..."
+    [GeneratedRegex(@"""Channel""\s*:\s*""((?:[^""\\]|\\.)*)""", RegexOptions.CultureInvariant)] private static partial Regex JsonChannel();
+    [GeneratedRegex(@"""SourceName""\s*:\s*""((?:[^""\\]|\\.)*)""", RegexOptions.CultureInvariant)] private static partial Regex JsonSource();
+    [GeneratedRegex(@"""Message""\s*:\s*""((?:[^""\\]|\\.)*)""", RegexOptions.CultureInvariant)] private static partial Regex JsonMessage();
+    [GeneratedRegex(@"\s{2,}", RegexOptions.CultureInvariant)] private static partial Regex Spaces();
+
     /// <summary>
-    /// The Windows log name and event source, from the forwarder's tab layout
-    /// ("MSWinEventLog, criticality, LOG, counter, time, id, SOURCE, ..."), or nulls if the
-    /// message is in another format.
+    /// The Windows log name and event source: from the forwarder's tab layout
+    /// ("MSWinEventLog, criticality, LOG, counter, time, id, SOURCE, ..."), or from the Channel and
+    /// SourceName of a JSON event (NXLog's to_json), or nulls if the message carries neither.
     /// </summary>
     public static (string? Log, string? Provider) WindowsOrigin(string message)
     {
+        ArgumentNullException.ThrowIfNull(message);
         var i = message.IndexOf("MSWinEventLog\t", StringComparison.Ordinal);
-        if (i < 0)
+        if (i >= 0)
         {
-            return (null, null);
+            var f = message[i..].Split('\t', 8);
+            return f.Length >= 7 ? (f[2].Trim(), f[6].Trim()) : (null, null);
         }
-        var f = message[i..].Split('\t', 8);
-        return f.Length >= 7 ? (f[2].Trim(), f[6].Trim()) : (null, null);
+        if (message.Contains("\"Channel\"", StringComparison.Ordinal))
+        {
+            var c = JsonChannel().Match(message);
+            var s = JsonSource().Match(message);
+            return (c.Success ? Unescape(c.Groups[1].Value) : null, s.Success ? Unescape(s.Groups[1].Value) : null);
+        }
+        return (null, null);
+    }
+
+    /// <summary>
+    /// The event's description as plain text. A JSON event keeps the description in its "Message"
+    /// value with line breaks and tabs written as \r\n and \t; those are turned back into spaces so
+    /// the same patterns read the account and address whichever way the forwarder sends the event.
+    /// Anything else is returned as it is.
+    /// </summary>
+    public static string WindowsText(string message)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        if (!message.Contains("\"Message\"", StringComparison.Ordinal))
+        {
+            return message;
+        }
+        var m = JsonMessage().Match(message);
+        return m.Success ? Spaces().Replace(Unescape(m.Groups[1].Value), " ").Trim() : message;
+    }
+
+    private static string Unescape(string json)
+    {
+        if (!json.Contains('\\', StringComparison.Ordinal))
+        {
+            return json;
+        }
+        var sb = new System.Text.StringBuilder(json.Length);
+        for (var i = 0; i < json.Length; i++)
+        {
+            var ch = json[i];
+            if (ch != '\\' || i + 1 >= json.Length)
+            {
+                sb.Append(ch);
+                continue;
+            }
+            var n = json[++i];
+            switch (n)
+            {
+                case 'n' or 'r' or 't' or 'b' or 'f': sb.Append(' '); break;
+                case 'u' when i + 4 < json.Length && ushort.TryParse(json.AsSpan(i + 1, 4), System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture, out var code):
+                    sb.Append(code < 0x20 ? ' ' : (char)code);
+                    i += 4;
+                    break;
+                default: sb.Append(n); break;
+            }
+        }
+        return sb.ToString();
     }
 
     /// <summary>Does this Windows event match the rule? Unknown log or source counts as a match

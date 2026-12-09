@@ -8,7 +8,7 @@ NIST 800-53 sets *which kinds* of events to log and review (AU-2, AU-6, AC-2 and
 
 **Site settings:** business hours 06:00–18:00, Mon, Tue, Wed, Thu, Fri; baseline 6 weeks; privileged accounts: none yet; service accounts: none yet; critical hosts: none yet.
 
-Catalog version 3; 96 of 96 rules active; file SHA-256 `e10e42ebbe5059857fbdce9b87af0c32bfe32431d69685811cf0bbcb895529dc`.
+Catalog version 4; 103 of 103 rules active; file SHA-256 `4f43e2204940b5bace7d1be4888bda367222019d348e21a8df23d6c82aa950c8`.
 
 ## Windows (53 rules)
 
@@ -41,7 +41,7 @@ Catalog version 3; 96 of 96 rules active; file SHA-256 `e10e42ebbe5059857fbdce9b
 | Certificate Services: settings, permissions or templates changed; service started or stopped; certificate revoked | 4870, 4873, 4874, 4880, 4881, 4882, 4885, 4890, 4891, 4892, 4896, 4897, 4899, 4900 (Security) | medium | always | SC-17, CM-3, AU-6 | NSA Event Forwarding Guidance (Recommended Events); Microsoft Appendix L: Events to Monitor | yes |
 | Credential Manager credentials backed up or restored | 5376, 5377 (Security) | medium | always | IA-5, AC-6 | NSA Event Forwarding Guidance (Recommended Events); Microsoft Appendix L: Events to Monitor | yes |
 | Defender failed: scan, update, removal or real-time protection error; item restored from quarantine | 1005, 1008, 1009, 1010, 1118, 1119, 2001, 2003, 3002, 5008 (Microsoft-Windows-Windows Defender/Operational) | medium | always | SI-3, SI-4 | NSA Event Forwarding Guidance (Recommended Events) | yes |
-| External device connected (removable storage) | 6416, 4663 (Security); 400, 410 (Microsoft-Windows-Kernel-PnP/Device Configuration) | medium | always | MP-7, SC-41 | NSA Spotting the Adversary; DISA Windows Server 2022 STIG (audit policy); NSA Event Forwarding Guidance (Recommended Events) | yes |
+| External device connected (removable storage) | 6416, 4663 (Security); 400, 410 (Microsoft-Windows-Kernel-PnP/*) | medium | always | MP-7, SC-41 | NSA Spotting the Adversary; DISA Windows Server 2022 STIG (audit policy); NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Group Policy processing errors (security policy may not apply) | 1125, 1126, 1127, 1129 (System, Microsoft-Windows-GroupPolicy); 6145 (Security) | medium | baseline | CM-6 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary; NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Interactive or remote logon outside business hours | 4624 (Security) logon types 2,10,11 | medium | after hours | AC-2(12), AU-6 | DISA Windows Server 2022 STIG (audit policy) | yes |
 | Kerberos, domain or encrypted-data recovery policy changed | 4713, 4714, 4739 (Security) | medium | always | CM-6, IA-5 | Microsoft Appendix L: Events to Monitor | yes |
@@ -68,7 +68,7 @@ Catalog version 3; 96 of 96 rules active; file SHA-256 `e10e42ebbe5059857fbdce9b
 | User changed own password | 4723 (Security) | low | baseline | IA-5 | Microsoft Appendix L: Events to Monitor | yes |
 | Windows Update or servicing failed | 20, 24, 25, 31, 34, 35 (Microsoft-Windows-WindowsUpdateClient/Operational); 1009 (Setup, Microsoft-Windows-Servicing) | low | baseline | SI-2 | NSA Event Forwarding Guidance (Recommended Events) | yes |
 
-## RHEL 8 (35 rules)
+## RHEL 8 (40 rules)
 
 | Rule | Matches | Severity | Flag | NIST 800-53 Rev 5 | Source | On |
 |---|---|---|---|---|---|---|
@@ -82,6 +82,7 @@ Catalog version 3; 96 of 96 rules active; file SHA-256 `e10e42ebbe5059857fbdce9b
 | Audit storage low or full | message pattern | high | always | AU-5, AU-4 | DISA RHEL 8 STIG (auditd rules) | yes |
 | Direct root login | message pattern | high | always | AC-6(9), IA-2(5) | DISA RHEL 8 STIG (auditd rules) | yes |
 | Kernel module loaded or removed | message pattern | high | always | CM-7, AU-12, SI-7 | DISA RHEL 8 STIG (auditd rules) | yes |
+| Log messages dropped, or forwarding to this server suspended | message pattern | high | always | AU-5, AU-9 | DISA RHEL 8 STIG (auditd rules); RHEL 8 security hardening guide | yes |
 | Logging service stopped | message pattern | high | always | AU-5, AU-9 | DISA RHEL 8 STIG (auditd rules) | yes |
 | Repeated failed logins for one account (ssh, console, PAM) | message pattern | high | threshold: 3 in 60 min per user | AC-7, AU-6, SI-4 | DISA RHEL 8 STIG (auditd rules); RHEL 8 security hardening guide | yes |
 | Repeated failed logins from one source address | message pattern | high | threshold: 20 in 60 min per source ip | AC-7, SI-4 | DISA RHEL 8 STIG (auditd rules) | yes |
@@ -94,28 +95,34 @@ Catalog version 3; 96 of 96 rules active; file SHA-256 `e10e42ebbe5059857fbdce9b
 | Host firewall changed | message pattern | medium | always | SC-7, CM-6 | DISA RHEL 8 STIG (auditd rules) | yes |
 | Kernel errors (out of memory, faults, disk I/O) | message pattern | medium | baseline | SI-4 | RHEL 8 security hardening guide | yes |
 | Password or password-aging changed | message pattern | medium | always | AC-2(4), IA-5 | DISA RHEL 8 STIG (auditd rules) | yes |
+| Program blocked by application allow-listing (fapolicyd) | message pattern | medium | baseline | CM-7(5), CM-11 | DISA RHEL 8 STIG (fapolicyd) | yes |
 | SELinux policy or boolean changed | message pattern | medium | always | AC-3, CM-6 | DISA RHEL 8 STIG (auditd rules) | yes |
 | SSH login outside business hours | message pattern | medium | after hours | AC-2(12), AC-17 | DISA RHEL 8 STIG (auditd rules) | yes |
+| Scheduled job (cron) created, replaced or deleted | message pattern | medium | always | CM-3, SI-4 | RHEL 8 security hardening guide | yes |
 | Software installed, updated or removed | message pattern | medium | always | CM-11, CM-3, CM-8 | DISA RHEL 8 STIG (auditd rules); RHEL 8 security hardening guide | yes |
 | System time changed | message pattern | medium | baseline | AU-8 | DISA RHEL 8 STIG (auditd rules) | yes |
+| USB storage or other removable device connected | message pattern | medium | always | MP-7, SC-41 | DISA RHEL 8 STIG (USBGuard, usb-storage) | yes |
 | Unsuccessful file access (permission denied) | message pattern | medium | threshold: 25 in 60 min per host + user | AU-12, AC-3 | DISA RHEL 8 STIG (auditd rules) | yes |
 | su to root | message pattern | medium | always | AC-6(9) | DISA RHEL 8 STIG (auditd rules) | yes |
 | Audited file deletions | message pattern | low | baseline | AU-12 | DISA RHEL 8 STIG (auditd rules) | yes |
 | Audited privileged program run (auditd 'privileged' key) | message pattern | low | baseline | AC-6(9), AU-12 | DISA RHEL 8 STIG (auditd rules) | yes |
 | File permission, owner or attribute changes (audited) | message pattern | low | baseline | AU-12, AC-3 | DISA RHEL 8 STIG (auditd rules) | yes |
 | SELinux denials | message pattern | low | baseline | AC-3, SI-4 | RHEL 8 security hardening guide | yes |
+| Service failed | message pattern | low | baseline | SI-4 | RHEL 8 security hardening guide | yes |
 | Successful login | message pattern | low | context | AC-7, SI-4 | DISA RHEL 8 STIG (login auditing) | yes |
 | System boot, shutdown or reboot | message pattern | low | always | AU-12 | DISA RHEL 8 STIG (auditd rules) | yes |
 | sudo command run | message pattern | low | baseline | AC-6(9), AU-2 | DISA RHEL 8 STIG (auditd rules) | yes |
 
-## Network devices (7 rules)
+## Network devices (9 rules)
 
 | Rule | Matches | Severity | Flag | NIST 800-53 Rev 5 | Source | On |
 |---|---|---|---|---|---|---|
+| Device blocked logins after repeated failures (quiet mode) | message pattern | high | always | AC-7 | Cisco IOS system message guide | yes |
 | Device configuration changed | message pattern | high | always | CM-3, CM-6, AU-12 | Cisco IOS system message guide | yes |
-| Failed device logins | message pattern | high | threshold: 3 in 60 min per host + source ip | AC-7, SI-4 | Cisco IOS system message guide | yes |
+| Failed device logins (including failed enable) | message pattern | high | threshold: 3 in 60 min per host + source ip | AC-7, SI-4 | Cisco IOS system message guide | yes |
 | Port security violation or port disabled | message pattern | high | always | AC-3, SC-7 | Cisco IOS system message guide | yes |
 | Device reloaded or restarted | message pattern | medium | always | AU-12, SI-4 | Cisco IOS system message guide | yes |
+| SNMP requests with a wrong community string or user | message pattern | medium | threshold: 3 in 60 min per host | SI-4, IA-3 | Cisco IOS system message guide | yes |
 | Device login | message pattern | low | after hours | AC-2(12), AC-17 | Cisco IOS system message guide | yes |
 | Interface down | message pattern | low | baseline | SI-4, SC-7 | Cisco IOS system message guide | yes |
 | Traffic denied by access list | message pattern | low | threshold: 100 in 60 min per host + source ip | SC-7, SI-4 | Cisco IOS system message guide | yes |
@@ -135,31 +142,32 @@ Catalog version 3; 96 of 96 rules active; file SHA-256 `e10e42ebbe5059857fbdce9b
 | AC-3 | 8 |
 | AC-6 | 7 |
 | AC-6(9) | 8 |
-| AC-7 | 13 |
+| AC-7 | 14 |
 | AC-17 | 6 |
 | AU-2 | 6 |
 | AU-4 | 2 |
-| AU-5 | 5 |
+| AU-5 | 6 |
 | AU-6 | 9 |
 | AU-8 | 2 |
-| AU-9 | 6 |
+| AU-9 | 7 |
 | AU-12 | 16 |
-| CM-3 | 7 |
+| CM-3 | 8 |
 | CM-6 | 13 |
 | CM-7 | 2 |
-| CM-7(5) | 1 |
+| CM-7(5) | 2 |
 | CM-8 | 2 |
-| CM-11 | 3 |
+| CM-11 | 4 |
 | IA-2 | 1 |
 | IA-2(5) | 1 |
+| IA-3 | 1 |
 | IA-5 | 7 |
-| MP-7 | 2 |
+| MP-7 | 3 |
 | SC-7 | 6 |
 | SC-17 | 1 |
-| SC-41 | 1 |
+| SC-41 | 2 |
 | SI-2 | 1 |
 | SI-3 | 5 |
-| SI-4 | 23 |
+| SI-4 | 26 |
 | SI-7 | 3 |
 
 ## What the hosts must send

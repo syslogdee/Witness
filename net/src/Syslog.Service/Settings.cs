@@ -270,6 +270,15 @@ public sealed class CompareSettings
     public string OldDatabase { get; set; } = @"D:\Syslog_Server\SyslogServer\syslog.db";
     /// <summary>Where comparison and replay reports are written.</summary>
     public string Directory { get; set; } = @"D:\SyslogV2\compare";
+    /// <summary>
+    /// The Windows event logs the OLD server is sent. Windows events from any other log reach only this
+    /// server, so the comparison leaves them out. Empty: everything is compared.
+    /// </summary>
+#pragma warning disable CA1819 // arrays bound from appsettings.json
+    public string[] OldWindowsLogs { get; set; } = [];
+    /// <summary>Event numbers the old server's forwarder drops; left out of the comparison in the same way.</summary>
+    public int[] OldWindowsDroppedEvents { get; set; } = [];
+#pragma warning restore CA1819
 }
 
 public sealed class LogSettings

@@ -1,0 +1,1420 @@
+{
+ "about": "Kinds of event worth collecting from RHEL hosts and Cisco IOS network devices, with how each is recognised in a stored message and one real-looking example. Drawn from the DISA RHEL 8 STIG audit rules, the Linux audit record types, and the Cisco IOS system message guide.",
+ "kinds": [
+  {
+   "id": "ssh-failed",
+   "platform": "rhel",
+   "category": "Logins",
+   "name": "SSH login failed",
+   "where": {
+    "program": [
+     "sshd"
+    ],
+    "contains": [
+     "Failed password",
+     "Failed keyboard-interactive",
+     "Failed publickey",
+     "Invalid user",
+     "maximum authentication attempts exceeded"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 sshd[2211]: Failed password for invalid user admin from 10.0.0.5 port 51234 ssh2"
+   ],
+   "search": "Failed password"
+  },
+  {
+   "id": "ssh-accepted",
+   "platform": "rhel",
+   "category": "Logins",
+   "name": "SSH login accepted",
+   "where": {
+    "program": [
+     "sshd"
+    ],
+    "contains": [
+     "Accepted "
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 sshd[2211]: Accepted publickey for bob from 10.0.0.5 port 51234 ssh2: RSA SHA256:abc"
+   ],
+   "search": "Accepted"
+  },
+  {
+   "id": "pam-auth-failure",
+   "platform": "rhel",
+   "category": "Logins",
+   "name": "Authentication failure reported by PAM (any service)",
+   "where": {
+    "contains": [
+     "authentication failure;"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 sshd[2211]: pam_unix(sshd:auth): authentication failure; logname= uid=0 euid=0 tty=ssh ruser= rhost=10.0.0.5  user=bob"
+   ],
+   "search": "authentication failure"
+  },
+  {
+   "id": "faillock",
+   "platform": "rhel",
+   "category": "Logins",
+   "name": "Account locked after repeated failures (faillock)",
+   "where": {
+    "contains": [
+     "pam_faillock"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 sshd[2211]: pam_faillock(sshd:auth): Consecutive login failures for user bob account temporarily locked"
+   ],
+   "search": "pam_faillock"
+  },
+  {
+   "id": "console-login-failed",
+   "platform": "rhel",
+   "category": "Logins",
+   "name": "Console login failed",
+   "where": {
+    "program": [
+     "login"
+    ],
+    "contains": [
+     "FAILED LOGIN"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 login[1200]: FAILED LOGIN 1 FROM tty1 FOR bob, Authentication failure"
+   ],
+   "search": "FAILED LOGIN"
+  },
+  {
+   "id": "console-login",
+   "platform": "rhel",
+   "category": "Logins",
+   "name": "Console login",
+   "where": {
+    "program": [
+     "login"
+    ],
+    "contains": [
+     "LOGIN ON",
+     "ROOT LOGIN"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 login[1200]: LOGIN ON tty1 BY bob",
+    "<86>Dec  9 10:00:00 rhel01 login[1200]: ROOT LOGIN ON tty1"
+   ],
+   "search": "LOGIN ON"
+  },
+  {
+   "id": "ssh-session",
+   "platform": "rhel",
+   "category": "Logins",
+   "name": "SSH session opened or closed",
+   "where": {
+    "program": [
+     "sshd"
+    ],
+    "contains": [
+     "session opened for user",
+     "session closed for user",
+     "Disconnected from",
+     "Received disconnect"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 sshd[2211]: pam_unix(sshd:session): session opened for user bob by (uid=0)"
+   ],
+   "note": "Kept for context. Only a direct root session is reported.",
+   "search": "session opened"
+  },
+  {
+   "id": "audit-lockout",
+   "platform": "rhel",
+   "category": "Logins",
+   "name": "Account lockout (audit record)",
+   "where": {
+    "audit_type": [
+     "RESP_ACCT_LOCK",
+     "ANOM_LOGIN_FAILURES",
+     "RESP_ACCT_UNLOCK_TIMED"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=RESP_ACCT_LOCK msg=audit(1765292400.123:456): pid=2211 uid=0 auid=4294967295 ses=4294967295 subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 msg='pam_faillock uid=1001  exe=\"/usr/sbin/sshd\" hostname=10.0.0.5 addr=10.0.0.5 terminal=ssh res=success'"
+   ],
+   "search": "RESP_ACCT_LOCK"
+  },
+  {
+   "id": "audit-auth-failed",
+   "platform": "rhel",
+   "category": "Logins",
+   "name": "Login or authentication failed (audit record)",
+   "where": {
+    "audit_type": [
+     "USER_AUTH",
+     "USER_LOGIN",
+     "USER_ERR"
+    ],
+    "res": "failed"
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=USER_AUTH msg=audit(1765292400.123:456): pid=2211 uid=0 auid=4294967295 ses=4294967295 subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 msg='op=PAM:authentication grantors=? acct=\"bob\" exe=\"/usr/sbin/sshd\" hostname=10.0.0.5 addr=10.0.0.5 terminal=ssh res=failed'"
+   ],
+   "note": "The same failed attempt usually also arrives as an sshd or PAM line.",
+   "search": "USER_AUTH"
+  },
+  {
+   "id": "audit-login-success",
+   "platform": "rhel",
+   "category": "Logins",
+   "name": "Login succeeded (audit record)",
+   "where": {
+    "audit_type": [
+     "USER_LOGIN"
+    ],
+    "res": "success"
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=USER_LOGIN msg=audit(1765292400.123:456): pid=2211 uid=0 auid=1001 ses=3 subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 msg='op=login id=1001 exe=\"/usr/sbin/sshd\" hostname=10.0.0.5 addr=10.0.0.5 terminal=/dev/pts/0 res=success'"
+   ],
+   "search": "USER_LOGIN"
+  },
+  {
+   "id": "audit-session",
+   "platform": "rhel",
+   "category": "Logins",
+   "name": "Authentication, session and credential bookkeeping (audit records)",
+   "where": {
+    "audit_type": [
+     "USER_AUTH",
+     "USER_ACCT",
+     "USER_START",
+     "USER_END",
+     "LOGIN",
+     "CRED_ACQ",
+     "CRED_DISP",
+     "CRED_REFR",
+     "USER_LOGOUT",
+     "USER_ROLE_CHANGE",
+     "CRYPTO_KEY_USER",
+     "CRYPTO_SESSION"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=USER_START msg=audit(1765292400.123:456): pid=2211 uid=0 auid=1001 ses=3 subj=system_u:system_r:sshd_t:s0-s0:c0.c1023 msg='op=PAM:session_open grantors=pam_unix acct=\"bob\" exe=\"/usr/sbin/sshd\" hostname=10.0.0.5 addr=10.0.0.5 terminal=ssh res=success'"
+   ],
+   "note": "High volume and routine. Kept for context, nothing to report on their own."
+  },
+  {
+   "id": "sudo-refused",
+   "platform": "rhel",
+   "category": "Privilege use",
+   "name": "sudo refused or failed",
+   "where": {
+    "program": [
+     "sudo"
+    ],
+    "contains": [
+     "incorrect password attempt",
+     "NOT in sudoers",
+     "command not allowed",
+     "a password is required"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 sudo[3100]:      bob : 3 incorrect password attempts ; TTY=pts/0 ; PWD=/home/bob ; USER=root ; COMMAND=/bin/su"
+   ],
+   "search": "incorrect password"
+  },
+  {
+   "id": "sudo-command",
+   "platform": "rhel",
+   "category": "Privilege use",
+   "name": "Command run through sudo",
+   "where": {
+    "program": [
+     "sudo"
+    ],
+    "contains": [
+     "COMMAND="
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 sudo[3100]:      bob : TTY=pts/0 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/bin/systemctl restart httpd"
+   ],
+   "search": "COMMAND"
+  },
+  {
+   "id": "su-session",
+   "platform": "rhel",
+   "category": "Privilege use",
+   "name": "su to another account",
+   "where": {
+    "program": [
+     "su"
+    ],
+    "contains": [
+     "session opened for user",
+     "FAILED SU"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 su[3200]: pam_unix(su-l:session): session opened for user root by bob(uid=1001)"
+   ],
+   "search": "su session opened"
+  },
+  {
+   "id": "audit-user-cmd",
+   "platform": "rhel",
+   "category": "Privilege use",
+   "name": "Command run through sudo (audit record)",
+   "where": {
+    "audit_type": [
+     "USER_CMD"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=USER_CMD msg=audit(1765292400.123:456): pid=3100 uid=1001 auid=1001 ses=3 subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 msg='cwd=\"/home/bob\" cmd=73797374656D63746C exe=\"/usr/bin/sudo\" terminal=pts/0 res=success'"
+   ],
+   "note": "The sudo line above carries the same command in readable form."
+  },
+  {
+   "id": "audit-mount",
+   "platform": "rhel",
+   "category": "Privilege use",
+   "name": "Filesystem mounted or unmounted (audit key)",
+   "where": {
+    "audit_key": [
+     "mount",
+     "export",
+     "privileged-mount"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=SYSCALL msg=audit(1765292400.123:456): arch=c000003e syscall=257 success=yes exit=3 a0=ffffff9c a1=7ffd0 a2=441 a3=1b6 items=2 ppid=4000 pid=4100 auid=1001 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=3 comm=\"vi\" exe=\"/usr/bin/vi\" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=\"privileged-mount\""
+   ],
+   "note": "Needs the STIG audit rules loaded.",
+   "search": "privileged-mount"
+  },
+  {
+   "id": "audit-privileged",
+   "platform": "rhel",
+   "category": "Privilege use",
+   "name": "Privileged program run (audit key)",
+   "where": {
+    "audit_key": [
+     "privileged",
+     "priv_cmd",
+     "execpriv",
+     "setuid",
+     "setgid"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=SYSCALL msg=audit(1765292400.123:456): arch=c000003e syscall=257 success=yes exit=3 a0=ffffff9c a1=7ffd0 a2=441 a3=1b6 items=2 ppid=4000 pid=4100 auid=1001 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=3 comm=\"vi\" exe=\"/usr/bin/vi\" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=\"privileged-passwd\""
+   ],
+   "note": "Needs the STIG audit rules loaded.",
+   "search": "privileged"
+  },
+  {
+   "id": "account-tools",
+   "platform": "rhel",
+   "category": "Accounts",
+   "name": "User or group created, changed or deleted",
+   "where": {
+    "program": [
+     "useradd",
+     "userdel",
+     "usermod",
+     "groupadd",
+     "groupdel",
+     "groupmod",
+     "gpasswd"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 useradd[5100]: new user: name=carol, UID=1005, GID=1005, home=/home/carol, shell=/bin/bash"
+   ],
+   "search": "useradd"
+  },
+  {
+   "id": "password-tools",
+   "platform": "rhel",
+   "category": "Accounts",
+   "name": "Password or password ageing changed",
+   "where": {
+    "program": [
+     "passwd",
+     "chage"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 passwd[5200]: pam_unix(passwd:chauthtok): password changed for carol"
+   ],
+   "search": "password changed"
+  },
+  {
+   "id": "audit-account-mgmt",
+   "platform": "rhel",
+   "category": "Accounts",
+   "name": "User or group created, changed or deleted (audit record)",
+   "where": {
+    "audit_type": [
+     "ADD_USER",
+     "DEL_USER",
+     "ADD_GROUP",
+     "DEL_GROUP",
+     "USER_MGMT",
+     "GRP_MGMT"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=ADD_USER msg=audit(1765292400.123:456): pid=5100 uid=0 auid=1001 ses=3 subj=unconfined_u:unconfined_r:useradd_t:s0-s0:c0.c1023 msg='op=add-user acct=\"carol\" exe=\"/usr/sbin/useradd\" hostname=rhel01 addr=? terminal=pts/0 res=success'"
+   ],
+   "search": "ADD_USER"
+  },
+  {
+   "id": "audit-password",
+   "platform": "rhel",
+   "category": "Accounts",
+   "name": "Password changed (audit record)",
+   "where": {
+    "audit_type": [
+     "USER_CHAUTHTOK"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=USER_CHAUTHTOK msg=audit(1765292400.123:456): pid=5200 uid=0 auid=1001 ses=3 subj=unconfined_u:unconfined_r:passwd_t:s0-s0:c0.c1023 msg='op=PAM:chauthtok grantors=pam_pwquality,pam_unix acct=\"carol\" exe=\"/usr/bin/passwd\" hostname=rhel01 addr=? terminal=pts/0 res=success'"
+   ],
+   "search": "USER_CHAUTHTOK"
+  },
+  {
+   "id": "audit-identity",
+   "platform": "rhel",
+   "category": "Accounts",
+   "name": "Account database files changed: passwd, shadow, group (audit key)",
+   "where": {
+    "audit_key": [
+     "identity",
+     "audit_rules_usergroup_modification"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=SYSCALL msg=audit(1765292400.123:456): arch=c000003e syscall=257 success=yes exit=3 a0=ffffff9c a1=7ffd0 a2=441 a3=1b6 items=2 ppid=4000 pid=4100 auid=1001 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=3 comm=\"vi\" exe=\"/usr/bin/vi\" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=\"identity\""
+   ],
+   "note": "Needs the STIG audit rules loaded.",
+   "search": "identity"
+  },
+  {
+   "id": "audit-sudoers",
+   "platform": "rhel",
+   "category": "Accounts",
+   "name": "sudo configuration changed (audit key)",
+   "where": {
+    "audit_key": [
+     "actions",
+     "privileged-actions",
+     "scope",
+     "sudoers"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=SYSCALL msg=audit(1765292400.123:456): arch=c000003e syscall=257 success=yes exit=3 a0=ffffff9c a1=7ffd0 a2=441 a3=1b6 items=2 ppid=4000 pid=4100 auid=1001 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=3 comm=\"vi\" exe=\"/usr/bin/vi\" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=\"actions\""
+   ],
+   "note": "Needs the STIG audit rules loaded.",
+   "search": "sudoers"
+  },
+  {
+   "id": "audit-perm-mod",
+   "platform": "rhel",
+   "category": "Files and system changes",
+   "name": "File permission, owner or attribute changed (audit key)",
+   "where": {
+    "audit_key": [
+     "perm_mod",
+     "perm_chng"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=SYSCALL msg=audit(1765292400.123:456): arch=c000003e syscall=257 success=yes exit=3 a0=ffffff9c a1=7ffd0 a2=441 a3=1b6 items=2 ppid=4000 pid=4100 auid=1001 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=3 comm=\"vi\" exe=\"/usr/bin/vi\" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=\"perm_mod\""
+   ],
+   "note": "Needs the STIG audit rules loaded.",
+   "search": "perm_mod"
+  },
+  {
+   "id": "audit-access",
+   "platform": "rhel",
+   "category": "Files and system changes",
+   "name": "File access refused (audit key)",
+   "where": {
+    "audit_key": [
+     "perm_access",
+     "access",
+     "unsuccesful-access",
+     "unsuccessful-access"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=SYSCALL msg=audit(1765292400.123:456): arch=c000003e syscall=257 success=yes exit=3 a0=ffffff9c a1=7ffd0 a2=441 a3=1b6 items=2 ppid=4000 pid=4100 auid=1001 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=3 comm=\"vi\" exe=\"/usr/bin/vi\" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=\"perm_access\""
+   ],
+   "note": "Needs the STIG audit rules loaded.",
+   "search": "perm_access"
+  },
+  {
+   "id": "audit-delete",
+   "platform": "rhel",
+   "category": "Files and system changes",
+   "name": "File deleted or renamed (audit key)",
+   "where": {
+    "audit_key": [
+     "delete"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=SYSCALL msg=audit(1765292400.123:456): arch=c000003e syscall=257 success=yes exit=3 a0=ffffff9c a1=7ffd0 a2=441 a3=1b6 items=2 ppid=4000 pid=4100 auid=1001 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=3 comm=\"vi\" exe=\"/usr/bin/vi\" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=\"delete\""
+   ],
+   "note": "Needs the STIG audit rules loaded.",
+   "search": "delete"
+  },
+  {
+   "id": "audit-modules",
+   "platform": "rhel",
+   "category": "Files and system changes",
+   "name": "Kernel module loaded or removed (audit key)",
+   "where": {
+    "audit_key": [
+     "module_chng",
+     "modules",
+     "kernel_modules",
+     "module-load",
+     "module-unload"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=SYSCALL msg=audit(1765292400.123:456): arch=c000003e syscall=257 success=yes exit=3 a0=ffffff9c a1=7ffd0 a2=441 a3=1b6 items=2 ppid=4000 pid=4100 auid=1001 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=3 comm=\"vi\" exe=\"/usr/bin/vi\" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=\"module_chng\""
+   ],
+   "note": "Needs the STIG audit rules loaded.",
+   "search": "module_chng"
+  },
+  {
+   "id": "audit-time",
+   "platform": "rhel",
+   "category": "Files and system changes",
+   "name": "System time changed (audit key)",
+   "where": {
+    "audit_key": [
+     "time-change",
+     "time_change",
+     "audit_time_rules"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=SYSCALL msg=audit(1765292400.123:456): arch=c000003e syscall=257 success=yes exit=3 a0=ffffff9c a1=7ffd0 a2=441 a3=1b6 items=2 ppid=4000 pid=4100 auid=1001 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=3 comm=\"vi\" exe=\"/usr/bin/vi\" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=\"time-change\""
+   ],
+   "note": "Needs the STIG audit rules loaded.",
+   "search": "time-change"
+  },
+  {
+   "id": "audit-sshd-config",
+   "platform": "rhel",
+   "category": "Files and system changes",
+   "name": "SSH server configuration changed (audit key)",
+   "where": {
+    "audit_key": [
+     "sshd_config"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=SYSCALL msg=audit(1765292400.123:456): arch=c000003e syscall=257 success=yes exit=3 a0=ffffff9c a1=7ffd0 a2=441 a3=1b6 items=2 ppid=4000 pid=4100 auid=1001 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=3 comm=\"vi\" exe=\"/usr/bin/vi\" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=\"sshd_config\""
+   ],
+   "note": "Needs an audit watch on /etc/ssh/sshd_config with this key.",
+   "search": "sshd_config"
+  },
+  {
+   "id": "audit-cron",
+   "platform": "rhel",
+   "category": "Files and system changes",
+   "name": "Scheduled job files changed (audit key)",
+   "where": {
+    "audit_key": [
+     "cron"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=SYSCALL msg=audit(1765292400.123:456): arch=c000003e syscall=257 success=yes exit=3 a0=ffffff9c a1=7ffd0 a2=441 a3=1b6 items=2 ppid=4000 pid=4100 auid=1001 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=3 comm=\"vi\" exe=\"/usr/bin/vi\" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=\"cron\""
+   ],
+   "note": "Needs an audit watch on /etc/cron.d and /var/spool/cron with the key 'cron'.",
+   "search": "cron"
+  },
+  {
+   "id": "cron-edit",
+   "platform": "rhel",
+   "category": "Files and system changes",
+   "name": "Scheduled job created, replaced or deleted (crontab command)",
+   "where": {
+    "program": [
+     "crontab"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 crontab[6100]: (bob) REPLACE (bob)"
+   ],
+   "search": "crontab"
+  },
+  {
+   "id": "audit-logins-files",
+   "platform": "rhel",
+   "category": "Files and system changes",
+   "name": "Login record files changed: lastlog, faillock (audit key)",
+   "where": {
+    "audit_key": [
+     "logins",
+     "session"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=SYSCALL msg=audit(1765292400.123:456): arch=c000003e syscall=257 success=yes exit=3 a0=ffffff9c a1=7ffd0 a2=441 a3=1b6 items=2 ppid=4000 pid=4100 auid=1001 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=3 comm=\"vi\" exe=\"/usr/bin/vi\" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=\"logins\""
+   ],
+   "note": "Changes on every login. Kept for context."
+  },
+  {
+   "id": "audit-network-config",
+   "platform": "rhel",
+   "category": "Files and system changes",
+   "name": "Host name or network settings changed (audit key)",
+   "where": {
+    "audit_key": [
+     "system-locale",
+     "audit_rules_networkconfig_modification"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=SYSCALL msg=audit(1765292400.123:456): arch=c000003e syscall=257 success=yes exit=3 a0=ffffff9c a1=7ffd0 a2=441 a3=1b6 items=2 ppid=4000 pid=4100 auid=1001 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=3 comm=\"vi\" exe=\"/usr/bin/vi\" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=\"system-locale\""
+   ]
+  },
+  {
+   "id": "audit-software",
+   "platform": "rhel",
+   "category": "Files and system changes",
+   "name": "Software installed, updated or removed (audit record)",
+   "where": {
+    "audit_type": [
+     "SOFTWARE_UPDATE"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=SOFTWARE_UPDATE msg=audit(1765292400.123:456): pid=7100 uid=0 auid=1001 ses=3 subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 msg='op=install sw=\"httpd-2.4.37-51.el8.x86_64\" sw_type=rpm key_enforce=0 gpg_res=1 root_dir=\"/\" comm=\"dnf\" exe=\"/usr/libexec/platform-python3.6\" hostname=rhel01 addr=? terminal=pts/0 res=success'"
+   ],
+   "note": "On RHEL 8 this audit record is the reliable source: dnf does not write to syslog by default.",
+   "search": "SOFTWARE_UPDATE"
+  },
+  {
+   "id": "software-tools",
+   "platform": "rhel",
+   "category": "Files and system changes",
+   "name": "Software installed, updated or removed (yum, dnf, rpm lines)",
+   "where": {
+    "program": [
+     "yum",
+     "dnf",
+     "rpm"
+    ],
+    "contains": [
+     "Installed",
+     "Erased",
+     "Updated",
+     "Upgraded",
+     "installed",
+     "erased"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 yum[7100]: Installed: httpd-2.4.37-51.el8.x86_64"
+   ],
+   "search": "Installed"
+  },
+  {
+   "id": "aide",
+   "platform": "rhel",
+   "category": "Files and system changes",
+   "name": "File integrity check found changes (AIDE)",
+   "where": {
+    "program": [
+     "aide"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 aide[8100]: AIDE found differences between database and filesystem!!"
+   ],
+   "note": "AIDE writes to syslog only when its report_url includes syslog.",
+   "search": "AIDE"
+  },
+  {
+   "id": "audit-daemon-stop",
+   "platform": "rhel",
+   "category": "Audit and logging health",
+   "name": "Audit daemon stopped",
+   "where": {
+    "audit_type": [
+     "DAEMON_END",
+     "DAEMON_ABORT"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=DAEMON_END msg=audit(1765292400.123:456): op=terminate auid=0 pid=1 subj=system_u:system_r:init_t:s0 res=success"
+   ],
+   "search": "DAEMON_END"
+  },
+  {
+   "id": "audit-config-change",
+   "platform": "rhel",
+   "category": "Audit and logging health",
+   "name": "Audit rules or settings changed (audit record)",
+   "where": {
+    "audit_type": [
+     "CONFIG_CHANGE",
+     "DAEMON_CONFIG",
+     "DAEMON_START",
+     "DAEMON_RECONFIG"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=CONFIG_CHANGE msg=audit(1765292400.123:456): auid=1001 ses=3 subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 op=remove_rule key=\"identity\" list=4 res=1"
+   ],
+   "note": "Also arrives once per audit rule at every boot, when the rules are loaded.",
+   "search": "CONFIG_CHANGE"
+  },
+  {
+   "id": "audit-audit-config",
+   "platform": "rhel",
+   "category": "Audit and logging health",
+   "name": "Audit configuration files changed (audit key)",
+   "where": {
+    "audit_key": [
+     "audit_rules_modification",
+     "audit-config",
+     "auditconfig"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=SYSCALL msg=audit(1765292400.123:456): arch=c000003e syscall=257 success=yes exit=3 a0=ffffff9c a1=7ffd0 a2=441 a3=1b6 items=2 ppid=4000 pid=4100 auid=1001 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=3 comm=\"vi\" exe=\"/usr/bin/vi\" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=\"audit-config\""
+   ]
+  },
+  {
+   "id": "auditd-space",
+   "platform": "rhel",
+   "category": "Audit and logging health",
+   "name": "Audit storage low, full or failing",
+   "where": {
+    "program": [
+     "auditd"
+    ],
+    "contains": [
+     "low on disk space",
+     "disk full",
+     "space_left",
+     "disk error",
+     "larger than max size",
+     "suspending"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 auditd[800]: Audit daemon is low on disk space for logging"
+   ],
+   "search": "auditd disk space"
+  },
+  {
+   "id": "logging-stopped",
+   "platform": "rhel",
+   "category": "Audit and logging health",
+   "name": "Logging or audit service stopped (systemd, rsyslog)",
+   "where": {
+    "program": [
+     "systemd",
+     "rsyslogd"
+    ],
+    "contains": [
+     "Stopped System Logging Service",
+     "Stopped Security Auditing Service",
+     "exiting on signal"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 systemd[1]: Stopped System Logging Service.",
+    "<86>Dec  9 10:00:00 rhel01 rsyslogd[950]: [origin software=\"rsyslogd\" swVersion=\"8.2102.0\" x-pid=\"950\" x-info=\"https://www.rsyslog.com\"] exiting on signal 15."
+   ],
+   "search": "Stopped System Logging Service"
+  },
+  {
+   "id": "log-loss",
+   "platform": "rhel",
+   "category": "Audit and logging health",
+   "name": "Messages dropped or forwarding suspended",
+   "where": {
+    "program": [
+     "rsyslogd",
+     "systemd-journald",
+     "kernel"
+    ],
+    "contains": [
+     "begin to drop messages",
+     "messages lost due to rate-limiting",
+     "' suspended",
+     "Suppressed ",
+     "audit: backlog limit exceeded",
+     "audit_lost=",
+     "kauditd hold queue overflow"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 rsyslogd[950]: imjournal: begin to drop messages due to rate-limiting",
+    "<86>Dec  9 10:00:00 rhel01 rsyslogd[950]: action 'action-0-builtin:omfwd' suspended (module 'builtin:omfwd'), retry 0. There should be messages before this one giving the reason for suspension.",
+    "<86>Dec  9 10:00:00 rhel01 systemd-journald[600]: Suppressed 1438 messages from sshd.service"
+   ],
+   "note": "The host itself says it threw records away, or could not reach this server.",
+   "search": "suspended"
+  },
+  {
+   "id": "audit-selinux-status",
+   "platform": "rhel",
+   "category": "Security controls",
+   "name": "SELinux switched between enforcing and permissive (audit record)",
+   "where": {
+    "audit_type": [
+     "MAC_STATUS"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=MAC_STATUS msg=audit(1765292400.123:456): enforcing=0 old_enforcing=1 auid=1001 ses=3 enabled=1 old-enabled=1 lsm=selinux res=1"
+   ],
+   "search": "MAC_STATUS"
+  },
+  {
+   "id": "audit-selinux-policy",
+   "platform": "rhel",
+   "category": "Security controls",
+   "name": "SELinux policy or boolean changed (audit record)",
+   "where": {
+    "audit_type": [
+     "MAC_POLICY_LOAD",
+     "MAC_CONFIG_CHANGE"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=MAC_CONFIG_CHANGE msg=audit(1765292400.123:456): bool=httpd_can_network_connect val=1 old_val=0 auid=1001 ses=3"
+   ],
+   "search": "MAC_CONFIG_CHANGE"
+  },
+  {
+   "id": "audit-avc",
+   "platform": "rhel",
+   "category": "Security controls",
+   "name": "SELinux denial (audit record)",
+   "where": {
+    "audit_type": [
+     "AVC",
+     "USER_AVC"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=AVC msg=audit(1765292400.123:456): avc:  denied  { read } for  pid=4100 comm=\"httpd\" name=\"shadow\" dev=\"dm-0\" ino=123 scontext=system_u:system_r:httpd_t:s0 tcontext=system_u:object_r:shadow_t:s0 tclass=file permissive=0"
+   ],
+   "search": "AVC denied"
+  },
+  {
+   "id": "audit-mac-policy",
+   "platform": "rhel",
+   "category": "Security controls",
+   "name": "SELinux policy files changed (audit key)",
+   "where": {
+    "audit_key": [
+     "MAC-policy",
+     "selinux"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=SYSCALL msg=audit(1765292400.123:456): arch=c000003e syscall=257 success=yes exit=3 a0=ffffff9c a1=7ffd0 a2=441 a3=1b6 items=2 ppid=4000 pid=4100 auid=1001 uid=0 gid=0 euid=0 suid=0 fsuid=0 egid=0 sgid=0 fsgid=0 tty=pts0 ses=3 comm=\"vi\" exe=\"/usr/bin/vi\" subj=unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 key=\"MAC-policy\""
+   ]
+  },
+  {
+   "id": "audit-fapolicyd",
+   "platform": "rhel",
+   "category": "Security controls",
+   "name": "Program blocked by application allow-listing (fapolicyd)",
+   "where": {
+    "audit_type": [
+     "FANOTIFY"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=FANOTIFY msg=audit(1765292400.123:456): resp=2"
+   ],
+   "note": "Needs fapolicyd, which the RHEL 8 STIG requires.",
+   "search": "FANOTIFY"
+  },
+  {
+   "id": "fapolicyd-lines",
+   "platform": "rhel",
+   "category": "Security controls",
+   "name": "fapolicyd decisions written to syslog",
+   "where": {
+    "program": [
+     "fapolicyd"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 fapolicyd[1300]: rule=13 dec=deny_audit perm=execute auid=1001 pid=4200 exe=/usr/bin/bash : path=/tmp/x ftype=application/x-executable trust=0"
+   ],
+   "search": "fapolicyd"
+  },
+  {
+   "id": "audit-usb",
+   "platform": "rhel",
+   "category": "Security controls",
+   "name": "USB device allowed or blocked (USBGuard audit record)",
+   "where": {
+    "audit_type": [
+     "USER_DEVICE"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=USER_DEVICE msg=audit(1765292400.123:456): pid=1400 uid=0 auid=4294967295 ses=4294967295 subj=system_u:system_r:usbguard_t:s0 msg='op=changed-authorization-state-for device=/devices/pci0000:00/0000:00:14.0/usb1/1-2 target=block device_rule=\"block id 0781:5583\" exe=\"/usr/sbin/usbguard-daemon\" hostname=? addr=? terminal=? res=success'"
+   ],
+   "note": "Needs USBGuard writing to the Linux audit log.",
+   "search": "USER_DEVICE"
+  },
+  {
+   "id": "kernel-usb-storage",
+   "platform": "rhel",
+   "category": "Security controls",
+   "name": "USB storage device detected by the kernel",
+   "where": {
+    "program": [
+     "kernel"
+    ],
+    "contains": [
+     "USB Mass Storage device detected"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 kernel: usb-storage 1-2:1.0: USB Mass Storage device detected"
+   ],
+   "search": "USB Mass Storage"
+  },
+  {
+   "id": "antivirus",
+   "platform": "rhel",
+   "category": "Security controls",
+   "name": "Antivirus messages (ClamAV, Trellix/McAfee)",
+   "where": {
+    "program": [
+     "clamd",
+     "clamscan",
+     "freshclam",
+     "mfetpd",
+     "mfeespd",
+     "mfetp",
+     "isectpd",
+     "isecespd"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 clamd[8200]: /home/bob/eicar.com: Eicar-Signature FOUND",
+    "<86>Dec  9 10:00:00 rhel01 clamd[8200]: clamd daemon stopped"
+   ],
+   "search": "FOUND"
+  },
+  {
+   "id": "firewalld",
+   "platform": "rhel",
+   "category": "Security controls",
+   "name": "Host firewall messages (firewalld)",
+   "where": {
+    "program": [
+     "firewalld"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 firewalld[900]: ERROR: INVALID_ZONE: bogus"
+   ],
+   "search": "firewalld"
+  },
+  {
+   "id": "kernel-firewall",
+   "platform": "rhel",
+   "category": "Security controls",
+   "name": "Packets logged by the host firewall",
+   "where": {
+    "program": [
+     "kernel"
+    ],
+    "contains": [
+     " PROTO="
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 kernel: IN=ens192 OUT= MAC=00:50:56:aa:bb:cc SRC=10.0.0.9 DST=10.0.0.21 LEN=60 TOS=0x00 PREC=0x00 TTL=64 ID=1 DF PROTO=TCP SPT=40000 DPT=23 WINDOW=29200 RES=0x00 SYN URGP=0"
+   ]
+  },
+  {
+   "id": "audit-boot",
+   "platform": "rhel",
+   "category": "System",
+   "name": "System boot or shutdown (audit record)",
+   "where": {
+    "audit_type": [
+     "SYSTEM_BOOT",
+     "SYSTEM_SHUTDOWN",
+     "SYSTEM_RUNLEVEL"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=SYSTEM_BOOT msg=audit(1765292400.123:456): pid=700 uid=0 auid=4294967295 ses=4294967295 subj=system_u:system_r:init_t:s0 msg=' comm=\"systemd-update-utmp\" exe=\"/usr/lib/systemd/systemd-update-utmp\" hostname=? addr=? terminal=? res=success'"
+   ],
+   "search": "SYSTEM_BOOT"
+  },
+  {
+   "id": "power",
+   "platform": "rhel",
+   "category": "System",
+   "name": "Reboot or power-off (systemd)",
+   "where": {
+    "program": [
+     "systemd",
+     "systemd-logind"
+    ],
+    "contains": [
+     "Reached target Shutdown",
+     "System is rebooting",
+     "System is powering down",
+     "Reached target Reboot",
+     "Reached target Power-Off"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 systemd-logind[700]: System is rebooting.",
+    "<86>Dec  9 10:00:00 rhel01 systemd[1]: Reached target Shutdown."
+   ],
+   "search": "Reached target Shutdown"
+  },
+  {
+   "id": "service-failed",
+   "platform": "rhel",
+   "category": "System",
+   "name": "Service failed (systemd)",
+   "where": {
+    "program": [
+     "systemd"
+    ],
+    "contains": [
+     "Failed to start ",
+     ": Failed with result ",
+     "entered failed state"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 systemd[1]: Failed to start The Apache HTTP Server."
+   ],
+   "search": "Failed to start"
+  },
+  {
+   "id": "audit-service",
+   "platform": "rhel",
+   "category": "System",
+   "name": "Service started or stopped (audit record)",
+   "where": {
+    "audit_type": [
+     "SERVICE_START",
+     "SERVICE_STOP"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=SERVICE_STOP msg=audit(1765292400.123:456): pid=1 uid=0 auid=4294967295 ses=4294967295 subj=system_u:system_r:init_t:s0 msg='unit=crond comm=\"systemd\" exe=\"/usr/lib/systemd/systemd\" hostname=? addr=? terminal=? res=success'"
+   ],
+   "note": "Routine. Only the audit service itself stopping is reported."
+  },
+  {
+   "id": "kernel-errors",
+   "platform": "rhel",
+   "category": "System",
+   "name": "Kernel errors: out of memory, faults, disk errors",
+   "where": {
+    "program": [
+     "kernel"
+    ],
+    "contains": [
+     "Out of memory",
+     "oom-kill",
+     "BUG:",
+     "Oops",
+     "segfault",
+     "I/O error"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 kernel: Out of memory: Killed process 4100 (java) total-vm:8123456kB, anon-rss:4012345kB"
+   ],
+   "search": "Out of memory"
+  },
+  {
+   "id": "cron-job",
+   "platform": "rhel",
+   "category": "System",
+   "name": "Scheduled job ran (cron)",
+   "where": {
+    "program": [
+     "crond",
+     "cron",
+     "anacron"
+    ],
+    "contains": [
+     "CMD"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 CROND[6200]: (root) CMD (/usr/lib64/sa/sa1 1 1)"
+   ],
+   "note": "Routine. Kept for context."
+  },
+  {
+   "id": "chrony",
+   "platform": "rhel",
+   "category": "System",
+   "name": "Time source changed or lost (chrony)",
+   "where": {
+    "program": [
+     "chronyd"
+    ],
+    "contains": [
+     "Selected source",
+     "Can't synchronise",
+     "no selectable sources",
+     "System clock wrong",
+     "System clock was stepped"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 chronyd[850]: Can't synchronise: no selectable sources"
+   ]
+  },
+  {
+   "id": "audit-anomaly",
+   "platform": "rhel",
+   "category": "System",
+   "name": "Program crashed or interface set to capture traffic (audit record)",
+   "where": {
+    "audit_type": [
+     "ANOM_ABEND",
+     "ANOM_PROMISCUOUS"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=ANOM_PROMISCUOUS msg=audit(1765292400.123:456): dev=ens192 prom=256 old_prom=0 auid=1001 uid=0 gid=0 ses=3"
+   ],
+   "search": "ANOM_PROMISCUOUS"
+  },
+  {
+   "id": "audit-supporting",
+   "platform": "rhel",
+   "category": "System",
+   "name": "Supporting detail of audited events (path, command line, working directory)",
+   "where": {
+    "audit_type": [
+     "PATH",
+     "CWD",
+     "PROCTITLE",
+     "EXECVE",
+     "SOCKADDR",
+     "EOE",
+     "BPRM_FCAPS",
+     "OBJ_PID",
+     "FD_PAIR",
+     "KERN_MODULE",
+     "NETFILTER_CFG",
+     "SECCOMP",
+     "SYSCALL"
+    ]
+   },
+   "examples": [
+    "<86>Dec  9 10:00:00 rhel01 audisp-syslog[900]: type=PATH msg=audit(1765292400.123:456): item=0 name=\"/etc/passwd\" inode=1234 dev=fd:00 mode=0100644 ouid=0 ogid=0 rdev=00:00 obj=system_u:object_r:passwd_file_t:s0 nametype=NORMAL cap_fp=0 cap_fi=0 cap_fe=0 cap_fver=0 cap_frootid=0"
+   ],
+   "note": "These lines belong to the keyed events above. Nothing to report on their own."
+  },
+  {
+   "id": "net-login-failed",
+   "platform": "network",
+   "category": "Logins",
+   "name": "Login failed",
+   "where": {
+    "cisco": [
+     "SEC_LOGIN-LOGIN_FAILED"
+    ]
+   },
+   "examples": [
+    "<189>45: *Dec  9 10:00:00.123: %SEC_LOGIN-4-LOGIN_FAILED: Login failed [user: admin] [Source: 10.0.0.5] [localport: 22] [Reason: Login Authentication Failed] at 10:00:00 UTC Wed Dec 9 2026"
+   ],
+   "note": "Needs 'login on-failure log' on the device.",
+   "search": "LOGIN_FAILED"
+  },
+  {
+   "id": "net-login-success",
+   "platform": "network",
+   "category": "Logins",
+   "name": "Login succeeded",
+   "where": {
+    "cisco": [
+     "SEC_LOGIN-LOGIN_SUCCESS"
+    ]
+   },
+   "examples": [
+    "<189>45: *Dec  9 10:00:00.123: %SEC_LOGIN-5-LOGIN_SUCCESS: Login Success [user: admin] [Source: 10.0.0.5] [localport: 22] at 10:00:00 UTC Wed Dec 9 2026"
+   ],
+   "note": "Needs 'login on-success log' on the device.",
+   "search": "LOGIN_SUCCESS"
+  },
+  {
+   "id": "net-quiet-mode",
+   "platform": "network",
+   "category": "Logins",
+   "name": "Logins blocked after repeated failures (quiet mode)",
+   "where": {
+    "cisco": [
+     "SEC_LOGIN-QUIET_MODE_ON",
+     "SEC_LOGIN-QUIET_MODE_OFF"
+    ]
+   },
+   "examples": [
+    "<189>45: *Dec  9 10:00:00.123: %SEC_LOGIN-1-QUIET_MODE_ON: Still timeleft for watching failures is 12 secs, [user: admin] [Source: 10.0.0.5] [localport: 22] [Reason: Login Authentication Failed] [ACL: sl_def_acl] at 10:00:00 UTC Wed Dec 9 2026"
+   ],
+   "note": "Needs 'login block-for' on the device.",
+   "search": "QUIET_MODE_ON"
+  },
+  {
+   "id": "net-enable",
+   "platform": "network",
+   "category": "Logins",
+   "name": "Enable (privilege level) granted or refused",
+   "where": {
+    "cisco": [
+     "SYS-PRIV_AUTH_FAIL",
+     "SYS-PRIV_AUTH_PASS",
+     "SYS-PRIV_I"
+    ]
+   },
+   "examples": [
+    "<189>45: *Dec  9 10:00:00.123: %SYS-5-PRIV_AUTH_FAIL: Authentication to privilege level 15 failed by bob on vty0 (10.0.0.5)"
+   ],
+   "search": "PRIV_AUTH_FAIL"
+  },
+  {
+   "id": "net-ssh",
+   "platform": "network",
+   "category": "Logins",
+   "name": "SSH session opened, closed or authentication result",
+   "where": {
+    "cisco": [
+     "SSH-SSH2_USERAUTH",
+     "SSH-SSH2_SESSION",
+     "SSH-SSH2_CLOSE"
+    ]
+   },
+   "examples": [
+    "<189>45: *Dec  9 10:00:00.123: %SSH-5-SSH2_USERAUTH: User 'bob' authentication for SSH2 Session from 10.0.0.5 (tty = 0) using crypto cipher 'aes256-ctr', hmac 'hmac-sha2-256' Succeeded"
+   ],
+   "note": "Kept for context. The login lines above carry the same attempt.",
+   "search": "SSH2_USERAUTH"
+  },
+  {
+   "id": "net-aaa",
+   "platform": "network",
+   "category": "Logins",
+   "name": "AAA authentication or authorization failure",
+   "where": {
+    "cisco": [
+     "AAA-*",
+     "AAAA-*",
+     "TAC+-*",
+     "RADIUS-*"
+    ]
+   },
+   "examples": [
+    "<189>45: *Dec  9 10:00:00.123: %AAA-3-BADSERVERTYPEERROR: Cannot process authentication server type tacacs+ (UNKNOWN) failed"
+   ],
+   "search": "AAA"
+  },
+  {
+   "id": "net-snmp-auth",
+   "platform": "network",
+   "category": "Logins",
+   "name": "SNMP request with a wrong community string or user",
+   "where": {
+    "cisco": [
+     "SNMP-AUTHFAIL"
+    ]
+   },
+   "examples": [
+    "<189>45: *Dec  9 10:00:00.123: %SNMP-3-AUTHFAIL: Authentication failure for SNMP req from host 10.0.0.9"
+   ],
+   "search": "AUTHFAIL"
+  },
+  {
+   "id": "net-config",
+   "platform": "network",
+   "category": "Configuration",
+   "name": "Configuration changed",
+   "where": {
+    "cisco": [
+     "SYS-CONFIG_I",
+     "PARSER-CFGLOG_LOGGEDCMD",
+     "SYS-CONFIG"
+    ]
+   },
+   "examples": [
+    "<189>45: *Dec  9 10:00:00.123: %SYS-5-CONFIG_I: Configured from console by admin on vty0 (10.0.0.5)"
+   ],
+   "note": "Each command is logged only with 'archive / log config / logging enable'.",
+   "search": "CONFIG_I"
+  },
+  {
+   "id": "net-reload",
+   "platform": "network",
+   "category": "Configuration",
+   "name": "Device reloaded or restarted",
+   "where": {
+    "cisco": [
+     "SYS-RELOAD",
+     "SYS-RESTART",
+     "SYS-BOOTTIME"
+    ]
+   },
+   "examples": [
+    "<189>45: *Dec  9 10:00:00.123: %SYS-5-RELOAD: Reload requested by admin on vty0 (10.0.0.5). Reload Reason: Reload Command."
+   ],
+   "search": "RELOAD"
+  },
+  {
+   "id": "net-clock",
+   "platform": "network",
+   "category": "Configuration",
+   "name": "Clock changed",
+   "where": {
+    "cisco": [
+     "SYS-CLOCKUPDATE"
+    ]
+   },
+   "examples": [
+    "<189>45: *Dec  9 10:00:00.123: %SYS-6-CLOCKUPDATE: System clock has been updated from 10:00:00 UTC Wed Dec 9 2026 to 11:00:00 UTC Wed Dec 9 2026, configured from console by admin on vty0 (10.0.0.5)."
+   ],
+   "search": "CLOCKUPDATE"
+  },
+  {
+   "id": "net-logging",
+   "platform": "network",
+   "category": "Configuration",
+   "name": "Logging stopped, started or destination changed",
+   "where": {
+    "cisco": [
+     "SYS-LOGGINGHOST_STARTSTOP",
+     "SYS-LOGGER_FLUSHED",
+     "SYS-LOGGER_DROPPED"
+    ]
+   },
+   "examples": [
+    "<189>45: *Dec  9 10:00:00.123: %SYS-6-LOGGINGHOST_STARTSTOP: Logging to host 10.0.0.21 port 514 stopped - CLI initiated"
+   ],
+   "search": "LOGGINGHOST_STARTSTOP"
+  },
+  {
+   "id": "net-link",
+   "platform": "network",
+   "category": "Interfaces",
+   "name": "Interface or line protocol up or down",
+   "where": {
+    "cisco": [
+     "LINK-UPDOWN",
+     "LINEPROTO-UPDOWN",
+     "LINK-CHANGED"
+    ]
+   },
+   "examples": [
+    "<189>45: *Dec  9 10:00:00.123: %LINK-3-UPDOWN: Interface GigabitEthernet1/0/5, changed state to down"
+   ],
+   "search": "UPDOWN"
+  },
+  {
+   "id": "net-port-security",
+   "platform": "network",
+   "category": "Access control",
+   "name": "Port security violation or port disabled",
+   "where": {
+    "cisco": [
+     "PORT_SECURITY-PSECURE_VIOLATION",
+     "PM-ERR_DISABLE",
+     "PORT_SECURITY-PSECURE_VIOLATION_VLAN"
+    ]
+   },
+   "examples": [
+    "<189>45: *Dec  9 10:00:00.123: %PORT_SECURITY-2-PSECURE_VIOLATION: Security violation occurred, caused by MAC address 0011.2233.4455 on port GigabitEthernet1/0/5."
+   ],
+   "search": "PSECURE_VIOLATION"
+  },
+  {
+   "id": "net-dot1x",
+   "platform": "network",
+   "category": "Access control",
+   "name": "802.1X or MAB authentication result",
+   "where": {
+    "cisco": [
+     "DOT1X-*",
+     "AUTHMGR-*",
+     "MAB-*"
+    ]
+   },
+   "examples": [
+    "<189>45: *Dec  9 10:00:00.123: %DOT1X-5-FAIL: Authentication failed for client (0011.2233.4455) on Interface Gi1/0/5 AuditSessionID 0A000001"
+   ],
+   "search": "DOT1X"
+  },
+  {
+   "id": "net-acl",
+   "platform": "network",
+   "category": "Access control",
+   "name": "Traffic matched a logging access list",
+   "where": {
+    "cisco": [
+     "SEC-IPACCESSLOGP",
+     "SEC-IPACCESSLOGDP",
+     "SEC-IPACCESSLOGNP",
+     "SEC-IPACCESSLOGS",
+     "SEC-IPACCESSLOGRP",
+     "FMANFP-IPACCESSLOGP"
+    ]
+   },
+   "examples": [
+    "<189>45: *Dec  9 10:00:00.123: %SEC-6-IPACCESSLOGP: list 101 denied tcp 10.0.0.9(40000) -> 10.0.0.21(23), 1 packet"
+   ],
+   "search": "IPACCESSLOGP"
+  },
+  {
+   "id": "net-l2-guard",
+   "platform": "network",
+   "category": "Access control",
+   "name": "Layer 2 protection triggered (DHCP snooping, ARP inspection, BPDU guard)",
+   "where": {
+    "cisco": [
+     "DHCP_SNOOPING-*",
+     "SW_DAI-*",
+     "SPANTREE-BLOCK_BPDUGUARD"
+    ]
+   },
+   "examples": [
+    "<189>45: *Dec  9 10:00:00.123: %SPANTREE-2-BLOCK_BPDUGUARD: Received BPDU on port Gi1/0/5 with BPDU Guard enabled. Disabling port."
+   ],
+   "search": "DHCP_SNOOPING"
+  }
+ ]
+}

@@ -1,13 +1,13 @@
 # Witness: installing beside the production server
 
-Release 0.14.0. The new server runs on the SAME machine as the current
+Release 0.15.0. The new server runs on the SAME machine as the current
 (production) syslog server until cutover, on its own ports, so the two never
 compete: the current server keeps UDP 514; the new one uses UDP 5514 and
 TCP 5468. Everything is one program, `SyslogServer.exe`, plus PostgreSQL.
 
 ## Upgrading (the production server today): one command
 
-0.14.0 brings everything since 0.3.1: the web console (an overview page, alerts
+0.15.0 brings everything since 0.3.1: the web console (an overview page, alerts
 with desktop notifications, reports with sign-off, search, senders, the
 watchlist with a rule tester, live messages, rules, users, settings, system log,
 over https), real-time alerts (e-mail within seconds, and
@@ -16,14 +16,14 @@ copy-ready logbook entry and one logbook line per incident), failed-login bursts
 lockouts and correlations, review sign-off, backups with a weekly restore test,
 health alerts, host names, and per-host daily log files. Collection is unchanged.
 
-1. Right-click `witness_0.13.0.zip`, Extract All, and type `C:\` as the
-   destination. That gives `C:\witness_0.13.0\SyslogServer.exe`.
+1. Right-click `witness_0.15.0.zip`, Extract All, and type `C:\` as the
+   destination. That gives `C:\witness_0.15.0\SyslogServer.exe`.
 2. PowerShell **as administrator**:
 
-       cd C:\witness_0.13.0
+       cd C:\witness_0.15.0
        .\SyslogServer.exe upgrade
 
-   (Afterwards `C:\witness_0.13.0` can be deleted; the program runs from `C:\SyslogV2`.)
+   (Afterwards `C:\witness_0.15.0` can be deleted; the program runs from `C:\SyslogV2`.)
 
 It does every step and prints one line per step:
 - finds the installed Witness (from the service), checks the new settings;
@@ -45,7 +45,24 @@ there and says why; nothing after that step is done.
 Within a few minutes of starting, Witness makes the daily reports it has data
 for (up to 14 days back) and last week's packet, and e-mails them.
 
-## What changed in the watchlist (0.14.0)
+## What changed in the watchlist (0.15.0)
+
+- **RHEL audit rules no longer fire when the audit rules are loaded.** At every
+  boot auditd logs one record per rule, naming the rule's key. Those were being
+  read as the events the rules watch for ("account database files changed",
+  "kernel module loaded"...). The key rules now read only real events.
+- **Five new RHEL rules**, the counterparts of Windows rules that had none: USB
+  storage or another removable device connected (USBGuard, kernel); a program
+  blocked by fapolicyd; a scheduled job (cron) created, replaced or deleted; a
+  service that failed; and log messages dropped or forwarding to this server
+  suspended, as reported by the host itself.
+- **Two new network-device rules**: logins blocked after repeated failures
+  (quiet mode, the counterpart of a lockout), and SNMP requests with a wrong
+  community string. A failed `enable` now counts as a failed device login.
+- **The removable-storage rule for Windows** reads the device log under its real
+  name (`Microsoft-Windows-Kernel-PnP/Configuration`).
+
+Earlier, in 0.14.0:
 
 - **Failed logins are counted over 60 minutes** (3 for one account, 20 from one
   address), to match an account-lockout window of 60 minutes in Group Policy.
@@ -56,7 +73,7 @@ for (up to 14 days back) and last week's packet, and e-mails them.
   Kerberos tickets (4768). Before, only 4625 counted, which a domain controller
   does not record for a wrong password typed at another computer. They are
   counted separately from 4625, so one wrong password is never counted twice.
-- **More events from NSA's Event Forwarding Guidance are watched**: domain
+- **More recommended Windows events are watched**: domain
   trusts, network shares created or deleted, Credential Manager backups,
   Certificate Services changes, Network Policy Server denials, outbound Remote
   Desktop, Defender failures, code-integrity and removable-storage events from
@@ -146,13 +163,16 @@ In the console:
   **name** there: it is used from then on in the console, reports, alerts and
   the per-host log folder, is kept in `D:\SyslogV2\host-aliases.json` (laid
   over `Hosts:Aliases` from appsettings.json), and is recorded in the system log.
-- **Watchlist, "NSA event coverage"**: the Windows events NSA recommends
-  collecting (its Event Forwarding Guidance list), set against this server: for
-  each, whether a watchlist rule looks at it and how often it arrived in the
-  last 1, 7 or 30 days. "On the watchlist, not arriving" points at hosts that do
-  not audit or forward an event; "Arriving, not on the watchlist" at events
-  that are stored but never reported. It also says if the forwarder's message
-  layout does not let Witness read the Windows log name.
+- **Watchlist, "Event coverage"**: the events worth collecting from Windows
+  hosts, RHEL hosts and network devices, set against this server: for each,
+  whether a watchlist rule looks at it and how often it arrived in the last 1,
+  7 or 30 days. Pick the kind of sender at the top. "On the watchlist, not
+  arriving" points at hosts that do not record or forward an event; "Arriving,
+  not on the watchlist" at messages that are stored but never reported (for
+  routine messages that is how it should be). Below the list: what arrives
+  that is on neither list. The page also says when nothing at all arrives from
+  one kind of sender, when the Windows log name cannot be read, and which
+  Linux senders send no audit records (the audit syslog plugin is off there).
 - **Watchlist**: the rules and correlations in `watchlist.json`, with what each
   matches, its threshold, NIST controls and sources. "Test a message": paste a
   syslog line, or a message from Search with its event ID, to see which rules
@@ -361,8 +381,8 @@ and in `pg_hba.conf` keep only the `127.0.0.1/32` and `::1/128` lines
 (This section is for a first installation only. To upgrade an installed Witness,
 do not copy files: use the upgrade command at the top of this file.)
 
-Unzip `witness_0.13.0.zip` anywhere. It contains one folder,
-`witness_0.13.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
+Unzip `witness_0.15.0.zip` anywhere. It contains one folder,
+`witness_0.15.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
 so that you have `C:\SyslogV2\SyslogServer.exe` (not one folder deeper).
 
 Upgrading from 0.3.0: copy the new files over the old ones, but keep your
@@ -466,10 +486,42 @@ others once its comparison looks clean.
   own disk-assisted queue (`queue.type="LinkedList"`), placed beside the
   existing forwarding action, plus
   `semanage port -a -t syslogd_port_t -p tcp 5468` so SELinux allows the port.
-- Windows (event log forwarder): add a second destination, this server's
-  address, UDP port 5514 (or TCP 5468 if the forwarder offers TCP).
+- Windows (NXLog): see "Windows events from NXLog" below.
 - Cisco and other network devices: a second `logging host SERVER_IP
   transport udp port 5514`.
+
+### Windows events from NXLog
+
+Witness reads the tab-separated line the site's `nxlog.conf` builds
+(`MSWinEventLog`, severity, log, record number, time, event ID, source...) in
+full: event number, log name, source, computer, account and address. It also
+reads NXLog's JSON output. NXLog's plain syslog formats (`to_syslog_bsd`,
+`to_syslog_ietf`) are no use to the Windows rules: the first carries no event
+number at all.
+
+The `nxlog` folder of this release adds Witness as a second destination without
+changing the existing output to the old server:
+
+- `nxlog-witness.conf` has its own input, output and route. It sends more than
+  the old server gets: the Application, Setup, Defender, Firewall, AppLocker,
+  code-integrity, Windows Update, device (Kernel-PnP) and Remote Desktop client
+  logs as well as Security and System; event 4663 for removable storage only;
+  and the real result of each event as "Audit Success" or "Audit Failure". It
+  stays on UDP, because the description is sent with its line breaks.
+- `add-witness-to-nxlog.ps1` installs it. Copy the `nxlog` folder to the
+  machine and, in PowerShell as administrator, in that folder:
+
+      .\add-witness-to-nxlog.ps1                     on this server
+      .\add-witness-to-nxlog.ps1 -Server SERVER_IP   on every other machine
+
+  It leaves out the logs a machine does not have, adds one `include` line to
+  `nxlog.conf` (the original is kept as `nxlog.conf.before-witness`), has NXLog
+  check the result, and restarts the NXLog service. If NXLog objects or does
+  not start, it puts everything back. `-Remove` undoes it. Restarting NXLog
+  loses nothing: it carries on from where it stopped reading.
+
+Try it on one machine first, look at `C:\Program Files\nxlog\data\nxlog.log`,
+and check the Windows tab of Event coverage in the console a few minutes later.
 
 ## 9. The daily comparison
 
@@ -482,7 +534,16 @@ Runs by itself at 06:10 for the day before. To run it by hand:
 Reports: `D:\SyslogV2\compare\reports\compare_<day>.txt`, and `history.csv`
 with one line per day. Each report ends with "Matching days in a row: N of 30
 needed for cutover". A sender shows NOT SENDING TO NEW until step 8 is done
-for it; MISSING ON NEW is the one to chase.
+for it, and a day with such a sender does not count; MISSING ON NEW is the one
+to chase.
+
+Witness may be sent more than the old server (step 8 does that for Windows).
+What only Witness receives is left out of the count, so a loss cannot hide
+behind it: `Compare:OldWindowsLogs` in `appsettings.json` names the Windows
+logs the old server is sent, and `Compare:OldWindowsDroppedEvents` the event
+numbers its forwarder drops. Both are shipped to match the site's `nxlog.conf`;
+change them if that file changes. The report says how many events were left
+out. Messages from this server itself (127.0.0.1) are never compared.
 
 ## Cutover (later, after 30 matching days)
 
