@@ -223,16 +223,35 @@ public sealed partial class AlertService(Settings settings, ILogger<AlertService
         var jobs = ReportScheduler.Jobs(settings, log);
         AlertEngine? engine = null;
         string loadedSha = "";
+        string? badWatchlist = null;
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(Math.Max(3, settings.Alerts.PollSeconds)));
         do
         {
             try
             {
-                var w = Watchlist.Load(jobs.WatchlistPath);
-                if (engine is null || w.Sha256 != loadedSha)
+                // A watchlist.json with a mistake in it is reported once, and the last good one stays in use.
+                Watchlist? w = null;
+                try
+                {
+                    w = Watchlist.Load(jobs.WatchlistPath);
+                    badWatchlist = null;
+                }
+                catch (Exception e) when (engine is not null && e is InvalidDataException or IOException)
+                {
+                    if (badWatchlist != e.Message)
+                    {
+                        badWatchlist = e.Message;
+                        Log.Failed(log, "watchlist.json not reloaded, the previous version stays in use: " + e.Message);
+                    }
+                }
+                if (w is not null && (engine is null || w.Sha256 != loadedSha))
                 {
                     engine = new AlertEngine(settings.Database.ConnectionString, settings.Alerts, w, new HostNames(settings.Hosts), settings.AlertsStateFile);
                     loadedSha = w.Sha256;
+                }
+                if (engine is null)
+                {
+                    continue;
                 }
                 await engine.TickAsync(stoppingToken).ConfigureAwait(false);
                 foreach (var a in engine.Raised)

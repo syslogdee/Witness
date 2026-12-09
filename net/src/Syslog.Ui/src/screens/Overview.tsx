@@ -4,6 +4,7 @@ import { ago, ALERT_FIELDS, type Overview as OverviewData, type Run } from "../a
 import { StateSlot } from "../components/StateSlot";
 import type { Screen } from "../App";
 import { ALERT_SEV } from "./Alerts";
+import { tm } from "../state/prefs";
 
 const Q = `{ overview {
   machine at messagesLast5Min messagesLastHour messagesLast24h silentSenders openAlerts openHighAlerts unsignedWeekly
@@ -54,7 +55,7 @@ export function Overview({ onNavigate }: { onNavigate: (s: Screen) => void }) {
     <div className="h-full overflow-auto p-4">
       <div className="flex items-baseline gap-3 mb-4">
         <h1 className="text-[16px] font-semibold">{d.machine}</h1>
-        <span className="text-dim text-[12px]">updated {new Date(d.at).toLocaleTimeString()} · refreshes every minute</span>
+        <span className="text-dim text-[12px]">updated {tm(d.at)} · refreshes every minute</span>
         <span className="flex-1" />
         <button className="btn" onClick={() => void load()}>Refresh</button>
       </div>

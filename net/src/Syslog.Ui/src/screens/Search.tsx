@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { gql, saveBlob } from "../api/client";
-import { MESSAGE_FIELDS, SEVERITY_CLASS, SEVERITY_LABELS, type Message } from "../api/types";
+import { MESSAGE_FIELDS, rowTint, SEVERITY_CLASS, SEVERITY_LABELS, type Message } from "../api/types";
 import { StateSlot } from "../components/StateSlot";
+import { dt, fromInput, loadFilters, saveFilters, tm } from "../state/prefs";
 
 const RANGES: { id: string; label: string; hours: number | null }[] = [
   { id: "1h", label: "Last hour", hours: 1 },
@@ -15,20 +16,23 @@ const PAGE = 200;
 interface Filters { text: string; host: string; ip: string; sev: string; eventId: string; range: string; from: string; to: string; }
 const EMPTY: Filters = { text: "", host: "", ip: "", sev: "", eventId: "", range: "24h", from: "", to: "" };
 
-export function Search() {
-  const [f, setF] = useState<Filters>(EMPTY);
+export function Search({ sourceIp }: { sourceIp?: string | null }) {
+  // Filters are remembered in this browser; coming from Senders starts a search of that sender.
+  const [f, setF] = useState<Filters>(() => sourceIp ? { ...EMPTY, ip: sourceIp } : loadFilters("search", EMPTY));
   const [rows, setRows] = useState<Message[]>([]);
   const [ran, setRan] = useState<Filters | null>(null);
   const [loading, setLoading] = useState(false);
   const [more, setMore] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sel, setSel] = useState<Message | null>(null);
+  useEffect(() => saveFilters("search", f), [f]);
+  useEffect(() => { if (sourceIp) void run(f, false); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, []);
   const set = (k: keyof Filters) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
 
   function vars(q: Filters, after?: Message) {
     const r = RANGES.find((x) => x.id === q.range);
-    const since = r?.hours ? new Date(Date.now() - r.hours * 3600000).toISOString() : q.from ? new Date(q.from).toISOString() : null;
-    const until = r?.hours ? null : q.to ? new Date(q.to).toISOString() : null;
+    const since = r?.hours ? new Date(Date.now() - r.hours * 3600000).toISOString() : q.from ? fromInput(q.from) : null;
+    const until = r?.hours ? null : q.to ? fromInput(q.to) : null;
     return {
       text: q.text.trim() || null, hostname: q.host.trim() || null, sourceIp: q.ip.trim() || null,
       minSeverity: q.sev === "" ? null : Number(q.sev), eventId: q.eventId.trim() ? Number(q.eventId) : null,
@@ -67,7 +71,7 @@ export function Search() {
     <div className="h-full flex flex-col">
       <form className="shrink-0 flex flex-wrap items-center gap-2 px-3 py-2 border-b border-edge"
         onSubmit={(e) => { e.preventDefault(); void run(f, false); }}>
-        <input className="input w-64" placeholder="Words in the message" value={f.text} onChange={set("text")} aria-label="Text" />
+        <input className="input w-64" placeholder="Words in the message" value={f.text} onChange={set("text")} aria-label="Text" data-shortcut="filter" />
         <input className="input w-36" placeholder="Hostname" value={f.host} onChange={set("host")} aria-label="Hostname" />
         <input className="input w-32" placeholder="Sender address" value={f.ip} onChange={set("ip")} aria-label="Sender address" />
         <input className="input w-24" placeholder="Event ID" value={f.eventId} onChange={set("eventId")} aria-label="Event ID" />
@@ -112,8 +116,8 @@ export function Search() {
               </thead>
               <tbody>
                 {rows.map((m) => (
-                  <tr key={m.id} className="border-t border-edge/60 hover:bg-panel2 cursor-pointer" onClick={() => setSel(m)}>
-                    <td className="px-3 py-1 whitespace-nowrap text-dim">{new Date(m.receivedAt).toLocaleString()}</td>
+                  <tr key={m.id} className={`border-t border-edge/60 hover:bg-panel2 cursor-pointer ${rowTint(m.severity)}`} onClick={() => setSel(m)}>
+                    <td className="px-3 py-1 whitespace-nowrap text-dim">{dt(m.receivedAt)}</td>
                     <td className="px-3 py-1">{m.sourceIp ?? ""}</td>
                     <td className="px-3 py-1 truncate max-w-0">{m.hostname ?? ""}</td>
                     <td className="px-3 py-1">{m.severity !== null && <span className={`sev ${SEVERITY_CLASS[m.severity] ?? SEVERITY_CLASS[7]!}`}>{SEVERITY_LABELS[m.severity]}</span>}</td>
@@ -159,7 +163,7 @@ function Detail({ m, onClose }: { m: Message; onClose: () => void }) {
     <div className="fixed inset-0 z-20 flex justify-end bg-black/30" onClick={onClose}>
       <div className="w-[720px] max-w-full h-full bg-panel border-l border-edge overflow-auto" onClick={(e) => e.stopPropagation()}>
         <div className="flex items-center justify-between px-4 h-12 border-b border-edge">
-          <span className="font-semibold">{m.hostname ?? m.sourceIp} · {new Date(m.receivedAt).toLocaleString()}</span>
+          <span className="font-semibold">{m.hostname ?? m.sourceIp} · {dt(m.receivedAt)}</span>
           <button className="tab" onClick={onClose} aria-label="Close">✕</button>
         </div>
         <div className="p-4 space-y-3 text-[12px]">
@@ -169,7 +173,7 @@ function Detail({ m, onClose }: { m: Message; onClose: () => void }) {
             <span className="text-dim">Severity</span><span>{m.severity !== null ? SEVERITY_LABELS[m.severity] : "—"}</span>
             <span className="text-dim">Application</span><span className="font-mono">{m.appName ?? "—"}</span>
             <span className="text-dim">Event ID</span><span className="font-mono">{m.eventId ?? "—"}</span>
-            <span className="text-dim">Received</span><span className="font-mono">{m.receivedAt}</span>
+            <span className="text-dim">Received</span><span className="font-mono">{dt(m.receivedAt)}</span>
           </div>
           <pre className="whitespace-pre-wrap break-words bg-bg border border-edge rounded p-2 font-mono">{m.message}</pre>
           {m.sourceIp && ctx === null && <button className="btn" onClick={() => void context()}>Show what this sender sent around it</button>}
@@ -180,7 +184,7 @@ function Detail({ m, onClose }: { m: Message; onClose: () => void }) {
               <div className="border border-edge rounded font-mono text-[11px]">
                 {ctx.map((c) => (
                   <div key={c.id} className={`px-2 py-0.5 border-b border-edge/50 flex gap-2 ${c.id === m.id ? "bg-accent/20" : ""}`}>
-                    <span className="text-dim shrink-0">{new Date(c.receivedAt).toLocaleTimeString()}</span>
+                    <span className="text-dim shrink-0">{tm(c.receivedAt)}</span>
                     <span className="break-all">{c.message}</span>
                   </div>
                 ))}

@@ -49,6 +49,9 @@ public sealed class ApiOptions
     /// <summary>Token lifetime in minutes for the /token endpoint.</summary>
     public int TokenMinutes { get; set; } = 60;
 
+    /// <summary>A console session can be extended ("stay signed in") up to this many hours after the password was given.</summary>
+    public int SessionHours { get; set; } = 12;
+
     /// <summary>Message page size cap for queries.</summary>
     public int MaxPageSize { get; set; } = 500;
 

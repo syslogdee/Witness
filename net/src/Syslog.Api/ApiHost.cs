@@ -92,7 +92,7 @@ public static class ApiHost
             });
         builder.Services.AddAuthorization(o =>
         {
-            foreach (var scope in new[] { Scopes.MessagesRead, Scopes.RulesRead, Scopes.RulesWrite, Scopes.UsersRead, Scopes.UsersWrite, Scopes.AlertsWrite, Scopes.ReportsSign })
+            foreach (var scope in new[] { Scopes.MessagesRead, Scopes.RulesRead, Scopes.RulesWrite, Scopes.UsersRead, Scopes.UsersWrite, Scopes.AlertsWrite, Scopes.ReportsSign, Scopes.SettingsRead })
             {
                 o.AddPolicy(scope, p => p.RequireAuthenticatedUser()
                     .RequireClaim(TokenService.ScopeClaim, scope));
@@ -104,6 +104,7 @@ public static class ApiHost
             .AddGraphQLServer()
             .AddQueryType<Query>()
             .AddTypeExtension<ConsoleQueries>()
+            .AddTypeExtension<ConsoleQueries2>()
             .AddMutationType<Mutation>()
             .AddTypeExtension<ConsoleMutations>()
             .AddSubscriptionType<Subscription>()
@@ -136,6 +137,7 @@ public static class ApiHost
         app.UseAuthorization();
 
         MapTokenEndpoint(app, options, tokens, users, throttle, app.Services.GetRequiredService<SystemEventWriter>());
+        MapRefreshEndpoint(app, options, tokens, users, app.Services.GetRequiredService<SystemEventWriter>());
 
         app.MapGraphQL("/graphql").RequireAuthorization();
         ReportFiles.Map(app, ctx);
@@ -221,6 +223,33 @@ public static class ApiHost
             sys.Write("auth", "login_failed", username, 4, username, new { ip });
             return Results.Unauthorized();
         });
+    }
+
+    private static void MapRefreshEndpoint(WebApplication app, ApiOptions options, TokenService tokens, UserStore users, SystemEventWriter sys)
+    {
+        // POST /token/refresh (with a valid bearer) -> a new bearer, if the account is still enabled and the session is
+        // younger than Api:SessionHours. The role is read again, so a changed role applies at the next refresh.
+        app.MapPost("/token/refresh", (HttpContext ctx) =>
+        {
+            var sub = ctx.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value ?? ctx.User.FindFirst("sub")?.Value;
+            var auth = ctx.User.FindFirst(TokenService.AuthTimeClaim)?.Value;
+            if (sub is null or "bootstrap" || !long.TryParse(auth, System.Globalization.CultureInfo.InvariantCulture, out var authUnix))
+            {
+                return Results.Unauthorized();
+            }
+            var authTime = DateTimeOffset.FromUnixTimeSeconds(authUnix);
+            if (DateTimeOffset.UtcNow - authTime > TimeSpan.FromHours(Math.Max(1, options.SessionHours)))
+            {
+                return Results.Json(new { error = "session too old: sign in again" }, statusCode: StatusCodes.Status401Unauthorized);
+            }
+            var user = users.Find(sub);
+            if (user is null || !user.Enabled)
+            {
+                sys.Write("auth", "refresh_refused", sub, 4, sub, null);
+                return Results.Unauthorized();
+            }
+            return Results.Ok(TokenResponse(tokens.Issue(user.Username, user.Role, Scopes.For(user.Role), authTime), options));
+        }).RequireAuthorization();
     }
 
     private static IResult TooMany(HttpContext ctx, int retrySeconds, string? reason)

@@ -5,10 +5,41 @@ import type { Message } from "./types";
 // requires re-login. The API token endpoint exchanges username/password for a short-lived JWT.
 let token: string | null = null;
 let tokenRole: string | null = null;
+let tokenExpires = 0;        // ms since epoch
+let tokenUser: string | null = null;
+const sessionListeners = new Set<() => void>();
 
 export function setToken(t: string | null, role?: string | null) {
   token = t;
   tokenRole = role ?? null;
+  const p = t ? decodePayload(t) : null;
+  tokenExpires = p && typeof p["exp"] === "number" ? (p["exp"] as number) * 1000 : 0;
+  tokenUser = p ? ((p["sub"] as string) ?? (p["http://schemas.xmlsoap.org/ws/2005/05/identity/claims/nameidentifier"] as string) ?? null) : null;
+  sessionListeners.forEach((l) => l());
+}
+/** When the current sign-in ends (ms since epoch; 0 when signed out). */
+export function sessionExpires(): number { return tokenExpires; }
+export function sessionUser(): string | null { return tokenUser; }
+/** Called when the token changes or the server says the session is over. */
+export function onSessionChange(l: () => void): () => void {
+  sessionListeners.add(l);
+  return () => sessionListeners.delete(l);
+}
+/** "Stay signed in": a fresh token for the same account (up to Api:SessionHours after the password). */
+export async function refreshSession(): Promise<boolean> {
+  if (!token) return false;
+  const res = await fetch("/token/refresh", { method: "POST", headers: { authorization: `Bearer ${token}` } });
+  if (!res.ok) return false;
+  const data = (await res.json()) as { access_token: string };
+  setToken(data.access_token, decodeRole(data.access_token));
+  return true;
+}
+function decodePayload(jwt: string): Record<string, unknown> | null {
+  try {
+    return JSON.parse(atob(jwt.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/"))) as Record<string, unknown>;
+  } catch {
+    return null;
+  }
 }
 export function getRole(): string | null {
   return tokenRole;
@@ -63,6 +94,11 @@ export async function gql<T>(query: string, variables?: Record<string, unknown>)
     },
     body: JSON.stringify({ query, variables }),
   });
+  if (res.status === 401) {
+    setToken(null);           // the session ended: back to the sign-in page
+    throw new ApiError("Your session has ended. Sign in again.");
+  }
+  if (!res.ok && !res.headers.get("content-type")?.includes("json")) throw new ApiError(`Request failed (${res.status})`);
   const json = (await res.json()) as { data?: T; errors?: { message: string }[] };
   if (json.errors?.length) throw new ApiError(json.errors[0]!.message);
   if (!json.data) throw new ApiError("No data returned");
@@ -105,6 +141,7 @@ export function canAct(): boolean {
 /** Fetch a report file with the bearer token (files are not public). */
 export async function fetchFile(path: string): Promise<Blob> {
   const res = await fetch(path, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+  if (res.status === 401) { setToken(null); throw new ApiError("Your session has ended. Sign in again."); }
   if (!res.ok) throw new ApiError(res.status === 404 ? "That file is no longer in the reports folder" : `Download failed (${res.status})`);
   return res.blob();
 }

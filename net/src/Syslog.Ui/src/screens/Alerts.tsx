@@ -3,6 +3,7 @@ import { canAct, gql } from "../api/client";
 import { ago, ALERT_FIELDS, type Alert } from "../api/types";
 import { StateSlot } from "../components/StateSlot";
 import { useAlerts } from "../state/AlertWatch";
+import { dt } from "../state/prefs";
 
 export const ALERT_SEV: Record<string, string> = {
   high: "bg-red-600 text-white", medium: "bg-amber-500 text-black", low: "bg-slate-600 text-white",
@@ -113,7 +114,7 @@ export function Alerts() {
                         onChange={() => { const s = new Set(picked); if (s.has(a.id)) s.delete(a.id); else s.add(a.id); setPicked(s); }} />
                     )}
                   </td>
-                  <td className="px-3 py-1 whitespace-nowrap text-dim font-mono">{new Date(a.raisedAt).toLocaleString()}</td>
+                  <td className="px-3 py-1 whitespace-nowrap text-dim font-mono">{dt(a.raisedAt)}</td>
                   <td className="px-3 py-1"><span className={`sev ${ALERT_SEV[a.severity] ?? ALERT_SEV.low!}`}>{a.severity}</span></td>
                   <td className="px-3 py-1">{a.title}</td>
                   <td className="px-3 py-1 font-mono">{a.host ?? ""}</td>
@@ -139,7 +140,7 @@ export function Alerts() {
               <KV k="Host" v={selected.host ?? "—"} />
               <KV k="Account" v={selected.account ?? "—"} />
               <KV k="Source" v={selected.source ?? "—"} />
-              <KV k="Events" v={`${selected.count}, ${new Date(selected.firstAt).toLocaleString()} to ${new Date(selected.lastAt).toLocaleString()}`} />
+              <KV k="Events" v={`${selected.count}, ${dt(selected.firstAt)} to ${dt(selected.lastAt)}`} />
               <KV k="NIST" v={selected.nist} />
               <KV k="Rule" v={selected.ruleId} />
               <div>
@@ -154,7 +155,7 @@ export function Alerts() {
               )}
               {selected.acknowledgedAt ? (
                 <div className="rounded border border-ok/40 bg-ok/10 p-2">
-                  Acknowledged by {selected.acknowledgedBy} on {new Date(selected.acknowledgedAt).toLocaleString()}
+                  Acknowledged by {selected.acknowledgedBy} on {dt(selected.acknowledgedAt)}
                   {selected.ackNote ? <div className="mt-1 text-dim">{selected.ackNote}</div> : null}
                 </div>
               ) : canAct() ? (

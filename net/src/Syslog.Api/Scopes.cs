@@ -12,11 +12,13 @@ public static class Scopes
     public const string AlertsWrite = "alerts.write";
     /// <summary>Sign off a weekly audit packet (the AU-6 review record).</summary>
     public const string ReportsSign = "reports.sign";
+    /// <summary>See the settings in effect (secrets masked).</summary>
+    public const string SettingsRead = "settings.read";
 
     /// <summary>Scopes implied by a role (hierarchical: Admin ⊇ Operator ⊇ Viewer).</summary>
     public static string[] For(UserRole role) => role switch
     {
-        UserRole.Admin => [MessagesRead, RulesRead, RulesWrite, UsersRead, UsersWrite, AlertsWrite, ReportsSign],
+        UserRole.Admin => [MessagesRead, RulesRead, RulesWrite, UsersRead, UsersWrite, AlertsWrite, ReportsSign, SettingsRead],
         UserRole.Operator => [MessagesRead, RulesRead, RulesWrite, AlertsWrite, ReportsSign],
         _ => [MessagesRead],
     };

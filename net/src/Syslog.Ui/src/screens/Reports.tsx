@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { canAct, fetchFile, gql, saveBlob } from "../api/client";
 import type { Report } from "../api/types";
 import { StateSlot } from "../components/StateSlot";
+import { dt } from "../state/prefs";
 
 const FIELDS = "job periodStart periodEnd status finishedAt sha256 emailed error summary files { name bytes } review { reviewedAt reviewedBy note }";
 
@@ -122,7 +123,7 @@ export function Reports() {
               {fileError && <div className="text-danger">{fileError}</div>}
               {sel.job === "weekly" && (sel.review ? (
                 <div className="rounded border border-ok/40 bg-ok/10 px-2 py-1.5">
-                  Signed off by <b>{sel.review.reviewedBy}</b> on {new Date(sel.review.reviewedAt).toLocaleString()}
+                  Signed off by <b>{sel.review.reviewedBy}</b> on {dt(sel.review.reviewedAt)}
                   {sel.review.note ? <span className="text-dim"> · {sel.review.note}</span> : null}
                 </div>
               ) : sel.status === "done" && canAct() ? (

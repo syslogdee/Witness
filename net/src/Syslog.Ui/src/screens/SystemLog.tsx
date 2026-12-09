@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { gql } from "../api/client";
 import { StateSlot } from "../components/StateSlot";
+import { dt } from "../state/prefs";
 
 interface SystemEvent {
   occurredAt: string;
@@ -16,7 +17,7 @@ interface SystemEvent {
 const SEV: Record<number, string> = {
   0: "bg-red-600 text-white", 1: "bg-red-500 text-white", 2: "bg-orange-600 text-white",
   3: "bg-orange-500 text-white", 4: "bg-amber-500 text-black", 5: "bg-sky-600 text-white",
-  6: "bg-slate-600 text-white", 7: "bg-slate-700 text-dim",
+  6: "bg-slate-600 text-white", 7: "bg-slate-700 text-slate-200",
 };
 const SEV_LABEL: Record<number, string> = {
   0: "Emergency", 1: "Alert", 2: "Critical", 3: "Error",
@@ -78,7 +79,7 @@ export function SystemLog() {
             <tbody>
               {events.map((e, i) => (
                 <tr key={i} className="border-t border-edge/60 hover:bg-panel2 cursor-pointer" onClick={() => setSelected(e)}>
-                  <td className="px-3 py-1 whitespace-nowrap text-dim">{new Date(e.occurredAt).toLocaleString()}</td>
+                  <td className="px-3 py-1 whitespace-nowrap text-dim">{dt(e.occurredAt)}</td>
                   <td className="px-3 py-1"><span className={`sev ${SEV[e.severity] ?? SEV[6]!}`}>{SEV_LABEL[e.severity] ?? e.severity}</span></td>
                   <td className="px-3 py-1">{e.category}</td>
                   <td className="px-3 py-1">{e.action}</td>
@@ -99,7 +100,7 @@ export function SystemLog() {
               <button className="tab" onClick={() => setSelected(null)}>✕</button>
             </div>
             <div className="p-4 space-y-3 text-[12px]">
-              <Row k="Time" v={new Date(selected.occurredAt).toISOString()} />
+              <Row k="Time" v={dt(selected.occurredAt)} />
               <Row k="Actor" v={selected.actor} />
               <Row k="Source" v={selected.source} />
               <Row k="Subject" v={selected.subject ?? "—"} />

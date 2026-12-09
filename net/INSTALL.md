@@ -1,28 +1,29 @@
 # Witness: installing beside the production server
 
-Release 0.9.0. The new server runs on the SAME machine as the current
+Release 0.10.0. The new server runs on the SAME machine as the current
 (production) syslog server until cutover, on its own ports, so the two never
 compete: the current server keeps UDP 514; the new one uses UDP 5514 and
 TCP 5468. Everything is one program, `SyslogServer.exe`, plus PostgreSQL.
 
 ## Upgrading (the production server today): one command
 
-0.9.0 brings everything since 0.3.1: the web console (an overview page, alerts
-with desktop notifications, reports with sign-off, search, live messages, rules,
-users, system log, over https), real-time alerts (e-mail within seconds, and
+0.10.0 brings everything since 0.3.1: the web console (an overview page, alerts
+with desktop notifications, reports with sign-off, search, senders, the
+watchlist with a rule tester, live messages, rules, users, settings, system log,
+over https), real-time alerts (e-mail within seconds, and
 Witness Notifier on the desktop), daily reports and the weekly audit packet (with a
 copy-ready logbook entry and one logbook line per incident), failed-login bursts,
 lockouts and correlations, review sign-off, backups with a weekly restore test,
 health alerts, host names, and per-host daily log files. Collection is unchanged.
 
-1. Right-click `witness_0.9.0.zip`, Extract All, and type `C:\` as the
-   destination. That gives `C:\witness_0.9.0\SyslogServer.exe`.
+1. Right-click `witness_0.10.0.zip`, Extract All, and type `C:\` as the
+   destination. That gives `C:\witness_0.10.0\SyslogServer.exe`.
 2. PowerShell **as administrator**:
 
-       cd C:\witness_0.9.0
+       cd C:\witness_0.10.0
        .\SyslogServer.exe upgrade
 
-   (Afterwards `C:\witness_0.9.0` can be deleted; the program runs from `C:\SyslogV2`.)
+   (Afterwards `C:\witness_0.10.0` can be deleted; the program runs from `C:\SyslogV2`.)
 
 It does every step and prints one line per step:
 - finds the installed Witness (from the service), checks the new settings;
@@ -108,10 +109,31 @@ In the console:
   event 4625 but not record number 94625. "Load older" pages back; "Export CSV"
   saves what is loaded; a message's "Show what this sender sent around it"
   lists the 20 messages before and after from the same address.
+- **Senders**: every address that sent in the last 24 hours to 30 days, with
+  its name (from `Hosts:Aliases`, then the messages), the hostnames in its
+  messages, when it last sent, and a bar per day. Silent ones (nothing in the
+  last hour) come first. A sender's page shows the last 48 hours by hour, its
+  severities, programs and event IDs, and "Search this sender's messages".
+- **Watchlist**: the rules and correlations in `watchlist.json`, with what each
+  matches, its threshold, NIST controls and sources. "Test a message": paste a
+  syslog line, or a message from Search with its event ID, to see which rules
+  it matches, the account and address they would record, and whether it counts
+  toward an alert. "Try on stored messages" runs a rule, or a draft (event IDs
+  and/or a pattern), over the last 1 to 48 hours of stored messages and shows
+  how often it would have matched. Nothing is changed: rules are edited in
+  `watchlist.json` on the server. If that file has a mistake, live alerts keep
+  using the last good version and the page shows the mistake.
 - **Live**: new messages as they arrive, with filters.
 - **Rules** (routing rules, and Import Kiwi backup),
 **System log** (sign-ins, rule and user changes), **Users** (Admin, Operator,
-Viewer accounts), **Settings**. Plain http is refused except on the server
+Viewer accounts), **Settings** (this browser's theme, light or dark, and whether
+times show in local time or UTC; the session; keyboard shortcuts; and, for
+admins, every setting in effect with passwords and secrets shown only as set or
+not, and when the console certificate expires). Errors and warnings are tinted
+in message lists; filters are remembered per browser; press `?` for keyboard
+shortcuts. A session lasts an hour (`Api:TokenMinutes`); five minutes before it
+ends the console offers "Stay signed in", for up to 12 hours after signing in
+(`Api:SessionHours`). Plain http is refused except on the server
 itself (127.0.0.1); five wrong passwords lock an account for a while.
 
 **Alerts and routing rules: which does what.** The watchlist and the real-time
@@ -235,8 +257,8 @@ and in `pg_hba.conf` keep only the `127.0.0.1/32` and `::1/128` lines
 (This section is for a first installation only. To upgrade an installed Witness,
 do not copy files: use the upgrade command at the top of this file.)
 
-Unzip `witness_0.9.0.zip` anywhere. It contains one folder,
-`witness_0.9.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
+Unzip `witness_0.10.0.zip` anywhere. It contains one folder,
+`witness_0.10.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
 so that you have `C:\SyslogV2\SyslogServer.exe` (not one folder deeper).
 
 Upgrading from 0.3.0: copy the new files over the old ones, but keep your

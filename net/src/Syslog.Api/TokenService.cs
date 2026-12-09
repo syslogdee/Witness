@@ -44,13 +44,17 @@ public sealed class TokenService(ApiOptions options, byte[]? signingKey = null)
 
     private SymmetricSecurityKey Key => new(signingKey ?? Encoding.UTF8.GetBytes(options.JwtSecret));
 
-    public string Issue(string subject, UserRole role, string[] scopes)
+    public const string AuthTimeClaim = "auth_time";
+
+    /// <summary>A bearer token. <paramref name="authTime"/> is when the user signed in with a password (kept across refreshes).</summary>
+    public string Issue(string subject, UserRole role, string[] scopes, DateTimeOffset? authTime = null)
     {
         var creds = new SigningCredentials(Key, SecurityAlgorithms.HmacSha256);
         var claims = new List<Claim>
         {
             new(JwtRegisteredClaimNames.Sub, subject),
             new(RoleClaim, role.ToString()),
+            new(AuthTimeClaim, (authTime ?? DateTimeOffset.UtcNow).ToUnixTimeSeconds().ToString(System.Globalization.CultureInfo.InvariantCulture)),
         };
         foreach (var s in scopes)
         {

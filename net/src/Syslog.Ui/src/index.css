@@ -3,7 +3,19 @@
 @tailwind utilities;
 
 html, body, #root { height: 100%; }
-body { margin: 0; background: theme(colors.bg); color: theme(colors.ink); font-size: 13px; }
+:root, :root[data-theme="dark"] {
+  --c-bg: 15 17 22; --c-panel: 23 26 33; --c-panel2: 30 34 43; --c-edge: 42 47 58;
+  --c-ink: 230 233 239; --c-dim: 154 164 178; --c-accent: 59 130 246;
+  --c-danger: 239 68 68; --c-warn: 245 158 11; --c-ok: 34 197 94;
+  color-scheme: dark;
+}
+:root[data-theme="light"] {
+  --c-bg: 244 246 249; --c-panel: 255 255 255; --c-panel2: 235 239 244; --c-edge: 212 218 227;
+  --c-ink: 22 27 36; --c-dim: 88 98 114; --c-accent: 37 99 235;
+  --c-danger: 220 38 38; --c-warn: 180 83 9; --c-ok: 21 128 61;
+  color-scheme: light;
+}
+body { margin: 0; background: rgb(var(--c-bg)); color: rgb(var(--c-ink)); font-size: 13px; }
 
 * { box-sizing: border-box; }
 

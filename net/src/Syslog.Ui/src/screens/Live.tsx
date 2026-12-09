@@ -1,15 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { subscribeMessages } from "../api/client";
-import { SEVERITY_CLASS, SEVERITY_LABELS, type Message } from "../api/types";
+import { rowTint, SEVERITY_CLASS, SEVERITY_LABELS, type Message } from "../api/types";
 import { StateSlot } from "../components/StateSlot";
 import { fetchRecent, useFeed } from "../state/Feed";
+import { dt, loadFilters, saveFilters, tm } from "../state/prefs";
 
 export function Live() {
   const { messages, setMessages, paused, setPaused } = useFeed();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [hostFilter, setHostFilter] = useState("");
-  const [minSev, setMinSev] = useState<number | "">("");
+  const saved = loadFilters<{ host: string; minSev: number | "" }>("live", { host: "", minSev: "" });
+  const [hostFilter, setHostFilter] = useState(saved.host);
+  const [minSev, setMinSev] = useState<number | "">(saved.minSev);
+  useEffect(() => saveFilters("live", { host: hostFilter, minSev }), [hostFilter, minSev]);
   const [selected, setSelected] = useState<Message | null>(null);
   const [unseen, setUnseen] = useState(0);
   const pausedRef = useRef(paused);
@@ -65,6 +68,8 @@ export function Live() {
         <input
           className="input w-40"
           placeholder="host…"
+          data-shortcut="filter"
+          aria-label="Host filter"
           value={hostFilter}
           onChange={(e) => setHostFilter(e.target.value)}
         />
@@ -103,7 +108,7 @@ export function Live() {
               {visible.map((m) => (
                 <tr
                   key={m.id}
-                  className="border-t border-edge/60 hover:bg-panel2 cursor-pointer"
+                  className={`border-t border-edge/60 hover:bg-panel2 cursor-pointer ${rowTint(m.severity)}`}
                   onClick={() => setSelected(m)}
                 >
                   <td className="px-3 py-1 whitespace-nowrap text-dim">{fmtTime(m.receivedAt)}</td>
@@ -130,6 +135,11 @@ export function Live() {
 }
 
 function DetailDrawer({ m, onClose }: { m: Message; onClose: () => void }) {
+  useEffect(() => {
+    const k = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", k);
+    return () => window.removeEventListener("keydown", k);
+  }, [onClose]);
   return (
     <div className="fixed inset-0 z-20 flex justify-end" onClick={onClose}>
       <div className="w-[480px] h-full bg-panel border-l border-edge overflow-auto" onClick={(e) => e.stopPropagation()}>
@@ -138,7 +148,7 @@ function DetailDrawer({ m, onClose }: { m: Message; onClose: () => void }) {
           <button className="tab" onClick={onClose}>✕</button>
         </div>
         <div className="p-4 space-y-3 text-[12px]">
-          <Field label="Received" value={m.receivedAt} />
+          <Field label="Received" value={dt(m.receivedAt)} />
           <Field label="Host" value={m.hostname ?? "—"} />
           <Field label="Source IP" value={m.sourceIp ?? "—"} />
           <Field label="Facility" value={m.facility !== null ? String(m.facility) : "—"} />
@@ -168,7 +178,4 @@ function firstLine(s: string): string {
   const i = s.indexOf("\n");
   return i === -1 ? s : s.slice(0, i);
 }
-function fmtTime(iso: string): string {
-  const d = new Date(iso);
-  return d.toLocaleTimeString([], { hour12: false });
-}
+const fmtTime = tm;

@@ -13,6 +13,14 @@ namespace Syslog.Api;
 /// <summary>Where the service keeps what the console shows: set by the hosting service.</summary>
 public sealed record ApiContext(string DataDirectory, string HealthFile, string ReportsDirectory, string CompareDirectory, string Machine)
 {
+    public string WatchlistFile { get; init; } = Path.Combine(AppContext.BaseDirectory, "watchlist.json");
+    public Syslog.Reports.HostSettings Hosts { get; init; } = new();
+    public string Version { get; init; } = typeof(ApiContext).Assembly.GetName().Version?.ToString(3) ?? "";
+    public string SettingsFile { get; init; } = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+    /// <summary>The settings in effect as JSON (masked again before they are shown).</summary>
+    public Func<string>? SettingsJson { get; init; }
+    public System.Security.Cryptography.X509Certificates.X509Certificate2? Certificate { get; init; }
+
     public static ApiContext Default(string dataDirectory) =>
         new(dataDirectory, Path.Combine(dataDirectory, "health.json"), Path.Combine(dataDirectory, "reports"),
             Path.Combine(dataDirectory, "compare"), Environment.MachineName);

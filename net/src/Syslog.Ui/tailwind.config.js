@@ -3,16 +3,16 @@ export default {
   theme: {
     extend: {
       colors: {
-        bg: "#0f1116",
-        panel: "#171a21",
-        panel2: "#1e222b",
-        edge: "#2a2f3a",
-        ink: "#e6e9ef",
-        dim: "#9aa4b2",
-        accent: "#3b82f6",
-        danger: "#ef4444",
-        warn: "#f59e0b",
-        ok: "#22c55e",
+        bg: "rgb(var(--c-bg) / <alpha-value>)",
+        panel: "rgb(var(--c-panel) / <alpha-value>)",
+        panel2: "rgb(var(--c-panel2) / <alpha-value>)",
+        edge: "rgb(var(--c-edge) / <alpha-value>)",
+        ink: "rgb(var(--c-ink) / <alpha-value>)",
+        dim: "rgb(var(--c-dim) / <alpha-value>)",
+        accent: "rgb(var(--c-accent) / <alpha-value>)",
+        danger: "rgb(var(--c-danger) / <alpha-value>)",
+        warn: "rgb(var(--c-warn) / <alpha-value>)",
+        ok: "rgb(var(--c-ok) / <alpha-value>)",
       },
       fontFamily: {
         mono: ["ui-monospace", "SFMono-Regular", "Menlo", "Consolas", "monospace"],

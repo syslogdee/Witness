@@ -31,7 +31,7 @@ export const SEVERITY_LABELS = ["Emergency", "Alert", "Critical", "Error", "Warn
 export const SEVERITY_CLASS: Record<number, string> = {
   0: "bg-red-600 text-white", 1: "bg-red-500 text-white", 2: "bg-orange-600 text-white",
   3: "bg-orange-500 text-white", 4: "bg-amber-500 text-black", 5: "bg-sky-600 text-white",
-  6: "bg-slate-600 text-white", 7: "bg-slate-700 text-dim",
+  6: "bg-slate-600 text-white", 7: "bg-slate-700 text-slate-200",
 };
 export const FACTORY_LABELS = [
   "kern", "user", "mail", "daemon", "auth", "syslog", "lpr", "news", "uucp", "cron",
@@ -75,3 +75,20 @@ export function ago(iso: string | null | undefined): string {
   return `${Math.round(s / 86400)} d ago`;
 }
 export const MESSAGE_FIELDS = "id receivedAt sourceIp hostname facility severity appName eventId message";
+
+export interface SenderSummary {
+  address: string; name: string; hostnames: string[]; lastSeen: string; lastHour: number; last24h: number;
+  total: number; daily: number[]; days: string[]; silent: boolean;
+}
+export interface SenderDetail {
+  address: string; name: string; hourly: number[]; hourlyFrom: string;
+  severities: { label: string; count: number }[]; apps: { label: string; count: number }[]; eventIds: { label: string; count: number }[];
+}
+
+/** A light row tint for errors and worse, and for warnings, so they stand out in long lists. */
+export function rowTint(sev: number | null): string {
+  if (sev === null) return "";
+  if (sev <= 3) return "bg-danger/[0.08]";
+  if (sev === 4) return "bg-warn/[0.07]";
+  return "";
+}

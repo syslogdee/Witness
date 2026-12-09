@@ -45,7 +45,7 @@ public sealed class Query
 
     public ServiceInfo Service([Service] IConfiguration config)
         => new(
-            Version: config["Version"] ?? "0.0.0",
+            Version: config["Version"] ?? typeof(Query).Assembly.GetName().Version?.ToString(3) ?? "0.0.0",
             Machine: Environment.MachineName,
             UtcNow: DateTimeOffset.UtcNow);
 

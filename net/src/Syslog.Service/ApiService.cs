@@ -26,8 +26,15 @@ public sealed partial class ApiService(Settings settings, ILogger<ApiService> lo
         {
             var cs = string.IsNullOrWhiteSpace(o.ConnectionString) ? settings.Database.ConnectionString : o.ConnectionString;
             var routes = string.IsNullOrWhiteSpace(o.RoutesFile) ? settings.Routing.CatalogFile : o.RoutesFile;
-            var ctx = new ApiContext(settings.DataDirectory, settings.HealthFile, settings.Reports.Directory, settings.Compare.Directory, Environment.MachineName);
-            app = ApiHost.Build([], o, cs, routes, settings.DataDirectory, Certificate(o, settings.DataDirectory), ctx);
+            var cert = Certificate(o, settings.DataDirectory);
+            var ctx = new ApiContext(settings.DataDirectory, settings.HealthFile, settings.Reports.Directory, settings.Compare.Directory, Environment.MachineName)
+            {
+                WatchlistFile = ReportScheduler.Jobs(settings, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance).WatchlistPath,
+                Hosts = settings.Hosts,
+                SettingsJson = () => System.Text.Json.JsonSerializer.Serialize(settings),
+                Certificate = cert,
+            };
+            app = ApiHost.Build([], o, cs, routes, settings.DataDirectory, cert, ctx);
             await app.StartAsync(stoppingToken).ConfigureAwait(false);
         }
         catch (Exception e) when (e is InvalidOperationException or System.Security.Cryptography.CryptographicException or IOException
