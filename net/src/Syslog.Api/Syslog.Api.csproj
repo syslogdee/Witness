@@ -18,4 +18,7 @@
     <ProjectReference Include="../Syslog.Routing/Syslog.Routing.csproj" />
     <ProjectReference Include="../Syslog.Ops/Syslog.Ops.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="nsa-recommended-events.json" LogicalName="nsa-recommended-events.json" />
+  </ItemGroup>
 </Project>

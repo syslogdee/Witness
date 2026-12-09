@@ -8,9 +8,9 @@ NIST 800-53 sets *which kinds* of events to log and review (AU-2, AU-6, AC-2 and
 
 **Site settings:** business hours 06:00–18:00, Mon, Tue, Wed, Thu, Fri; baseline 6 weeks; privileged accounts: none yet; service accounts: none yet; critical hosts: none yet.
 
-Catalog version 2; 87 of 87 rules active; file SHA-256 `6332b4ad2ac215b1de7f8d1561fc7f424bc0766eceb291748d16fed78e185bf4`.
+Catalog version 3; 96 of 96 rules active; file SHA-256 `e10e42ebbe5059857fbdce9b87af0c32bfe32431d69685811cf0bbcb895529dc`.
 
-## Windows (44 rules)
+## Windows (53 rules)
 
 | Rule | Matches | Severity | Flag | NIST 800-53 Rev 5 | Source | On |
 |---|---|---|---|---|---|---|
@@ -18,29 +18,36 @@ Catalog version 2; 87 of 87 rules active; file SHA-256 `6332b4ad2ac215b1de7f8d15
 | Audit events lost, audit log full, or event logging stopped | 4612, 4621, 1100, 1104 (Security) | high | always | AU-5, AU-4, AU-9 | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
 | Audit or event log cleared | 1102 (Security); 104 (System, Microsoft-Windows-Eventlog) | high | always | AU-9, AU-6, AU-12 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary | yes |
 | Audit policy or object auditing changed | 4719, 4906, 4907, 4912, 4715, 4902 (Security) | high | always | AU-2, AU-12, AU-9, CM-6 | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
-| Code integrity: file or driver image hash not valid | 5038, 6281 (Security) | high | always | SI-7 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary | yes |
+| Code integrity: file or driver image hash not valid | 5038, 6281 (Security); 3001, 3002, 3003, 3004, 3010, 3023 (Microsoft-Windows-CodeIntegrity/Operational) | high | always | SI-7 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary; NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Directory Services Restore Mode password set | 4794 (Security) | high | always | AC-6, IA-5 | Microsoft Appendix L: Events to Monitor | yes |
+| Domain trust created, removed or changed | 4706, 4707, 4716 (Security) | high | always | AC-3, CM-6, AU-6 | NSA Event Forwarding Guidance (Recommended Events); Microsoft Appendix L: Events to Monitor | yes |
 | Member added to a security group (including Administrators) | 4728, 4732, 4756 (Security) | high | always | AC-2(4), AC-6(9) | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary; DISA Windows Server 2022 STIG (audit policy) | yes |
 | Microsoft Defender detected malware or took action | 1006, 1007, 1015, 1116, 1117 (Microsoft-Windows-Windows Defender/Operational) | high | always | SI-3 | NSA Spotting the Adversary | yes |
 | Microsoft Defender protection disabled or its settings changed | 5001, 5004, 5007, 5010, 5012 (Microsoft-Windows-Windows Defender/Operational) | high | always | SI-3, CM-6 | NSA Spotting the Adversary | yes |
 | Monitored security pattern, replay attack, or special-group logon | 4618, 4649, 4964 (Security) | high | always | SI-4, AU-6 | Microsoft Appendix L: Events to Monitor | yes |
 | New service installed | 4697 (Security); 7045 (System, Service Control Manager) | high | always | CM-7, CM-3, SI-4 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary; DISA Windows Server 2022 STIG (audit policy) | yes |
 | Password hash of an account accessed | 4782 (Security) | high | always | IA-5, AC-6 | Microsoft Appendix L: Events to Monitor | yes |
-| Repeated failed logons for one account | 4625 (Security) | high | threshold: 3 in 30 min per user | AC-7, AU-6, SI-4 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary; DISA Windows Server 2022 STIG (audit policy) | yes |
-| Repeated failed logons from one source address | 4625 (Security) | high | threshold: 20 in 30 min per source ip | AC-7, SI-4 | NSA Spotting the Adversary | yes |
+| Repeated failed domain logons for one account (seen at the domain controller) | 4771, 4776, 4768 (Security) | high | threshold: 3 in 60 min per user | AC-7, AU-6, SI-4 | NSA Event Forwarding Guidance (Recommended Events); Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
+| Repeated failed logons for one account | 4625 (Security) | high | threshold: 3 in 60 min per user | AC-7, AU-6, SI-4 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary; DISA Windows Server 2022 STIG (audit policy) | yes |
+| Repeated failed logons from one source address | 4625 (Security) | high | threshold: 20 in 60 min per source ip | AC-7, SI-4 | NSA Spotting the Adversary | yes |
 | SID history added to an account (or attempted) | 4765, 4766 (Security) | high | always | AC-2(4), AC-6 | Microsoft Appendix L: Events to Monitor | yes |
 | User account created | 4720 (Security) | high | always | AC-2(4), AU-2 | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
 | User account deleted | 4726 (Security) | high | always | AC-2(4), AU-2 | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
 | User right or system access granted or removed | 4704, 4705, 4717, 4718 (Security) | high | always | AC-6, CM-6 | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
-| Windows Firewall service or driver failed | 5027, 5028, 5029, 5030, 5035, 5037 (Security) | high | always | SC-7, SI-4 | Microsoft Appendix L: Events to Monitor | yes |
+| Windows Firewall service or driver failed | 5027, 5028, 5029, 5030, 5035, 5037 (Security); 2009 (Microsoft-Windows-Windows Firewall With Advanced Security/Firewall) | high | always | SC-7, SI-4 | Microsoft Appendix L: Events to Monitor; NSA Event Forwarding Guidance (Recommended Events) | yes |
 | ACL set on members of administrators groups | 4780 (Security) | medium | always | AC-6 | Microsoft Appendix L: Events to Monitor | yes |
 | Account unlocked | 4767 (Security) | medium | always | AC-7, AC-2(4) | Microsoft Appendix L: Events to Monitor | yes |
 | AppLocker blocked or would have blocked a program | 8003, 8004, 8006, 8007 (Microsoft-Windows-AppLocker/*) | medium | always | CM-7(5), CM-11 | NSA Spotting the Adversary | yes |
-| External device connected (removable storage) | 6416, 4663 (Security) | medium | always | MP-7, SC-41 | NSA Spotting the Adversary; DISA Windows Server 2022 STIG (audit policy) | yes |
-| Group Policy processing errors (security policy may not apply) | 1125, 1127, 1129 (System, Microsoft-Windows-GroupPolicy); 6145 (Security) | medium | baseline | CM-6 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary | yes |
+| Certificate Services: settings, permissions or templates changed; service started or stopped; certificate revoked | 4870, 4873, 4874, 4880, 4881, 4882, 4885, 4890, 4891, 4892, 4896, 4897, 4899, 4900 (Security) | medium | always | SC-17, CM-3, AU-6 | NSA Event Forwarding Guidance (Recommended Events); Microsoft Appendix L: Events to Monitor | yes |
+| Credential Manager credentials backed up or restored | 5376, 5377 (Security) | medium | always | IA-5, AC-6 | NSA Event Forwarding Guidance (Recommended Events); Microsoft Appendix L: Events to Monitor | yes |
+| Defender failed: scan, update, removal or real-time protection error; item restored from quarantine | 1005, 1008, 1009, 1010, 1118, 1119, 2001, 2003, 3002, 5008 (Microsoft-Windows-Windows Defender/Operational) | medium | always | SI-3, SI-4 | NSA Event Forwarding Guidance (Recommended Events) | yes |
+| External device connected (removable storage) | 6416, 4663 (Security); 400, 410 (Microsoft-Windows-Kernel-PnP/Device Configuration) | medium | always | MP-7, SC-41 | NSA Spotting the Adversary; DISA Windows Server 2022 STIG (audit policy); NSA Event Forwarding Guidance (Recommended Events) | yes |
+| Group Policy processing errors (security policy may not apply) | 1125, 1126, 1127, 1129 (System, Microsoft-Windows-GroupPolicy); 6145 (Security) | medium | baseline | CM-6 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary; NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Interactive or remote logon outside business hours | 4624 (Security) logon types 2,10,11 | medium | after hours | AC-2(12), AU-6 | DISA Windows Server 2022 STIG (audit policy) | yes |
-| Kerberos or domain policy changed | 4713, 4739 (Security) | medium | always | CM-6, IA-5 | Microsoft Appendix L: Events to Monitor | yes |
+| Kerberos, domain or encrypted-data recovery policy changed | 4713, 4714, 4739 (Security) | medium | always | CM-6, IA-5 | Microsoft Appendix L: Events to Monitor | yes |
 | Member removed from a security group | 4729, 4733, 4757 (Security) | medium | always | AC-2(4) | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
+| Network Policy Server denied access or locked an account | 6273, 6276, 6279 (Security) | medium | baseline | AC-17, AC-7, IA-2 | NSA Event Forwarding Guidance (Recommended Events) | yes |
+| Network share created, changed or deleted | 5142, 5143, 5144 (Security) | medium | always | AC-3, CM-3 | NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Password reset by another account | 4724 (Security) | medium | always | AC-2(4), IA-5 | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
 | Scheduled task created, changed, enabled, disabled or deleted | 4698, 4699, 4700, 4701, 4702 (Security) | medium | always | CM-3, SI-4 | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
 | Security group created, changed or deleted | 4727, 4731, 4754, 4730, 4734, 4758, 4735, 4737, 4755, 4764 (Security) | medium | always | AC-2(4) | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
@@ -51,13 +58,15 @@ Catalog version 2; 87 of 87 rules active; file SHA-256 `6332b4ad2ac215b1de7f8d15
 | Windows Firewall rule or setting changed | 4946, 4947, 4948, 4950 (Security); 2004, 2005, 2006, 2033 (Microsoft-Windows-Windows Firewall With Advanced Security/Firewall) | medium | always | SC-7, CM-6 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary | yes |
 | Application crash or hang | 1000 (Application, Application Error); 1002 (Application, Application Hang) | low | baseline | SI-4 | NSA Spotting the Adversary | yes |
 | Logon with explicit credentials (runas, mapped credentials) | 4648 (Security) | low | baseline | AC-6(9), AU-6 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary | yes |
+| Outbound Remote Desktop connection started | 1024 (Microsoft-Windows-TerminalServices-RDPClient/Operational) | low | baseline | AC-17, SI-4 | NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Remote desktop session reconnected or disconnected | 4778, 4779 (Security) | low | baseline | AC-17 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary | yes |
-| Service failed or terminated unexpectedly | 7022, 7023, 7024, 7026, 7031, 7032, 7034 (System, Service Control Manager) | low | baseline | SI-4 | NSA Spotting the Adversary | yes |
-| Software installed or removed (Windows Installer) | 11707, 11724, 1033, 1034 (Application, MsiInstaller) | low | always | CM-11, CM-8 | NSA Spotting the Adversary | yes |
+| Service failed or terminated unexpectedly | 7000, 7022, 7023, 7024, 7026, 7031, 7032, 7034 (System, Service Control Manager) | low | baseline | SI-4 | NSA Spotting the Adversary | yes |
+| Software installed or removed (Windows Installer) | 1022, 1033, 1034, 11707, 11724 (Application, MsiInstaller) | low | always | CM-11, CM-8 | NSA Spotting the Adversary | yes |
 | Special privileges assigned to a logon (admin-equivalent) | 4672 (Security) | low | baseline | AC-6(9) | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
 | Successful logon | 4624 (Security) logon types 2,3,7,10,11 | low | context | AC-7, SI-4 | Microsoft Appendix L: 4624 | yes |
 | System started, shut down or restarted | 4608, 4609 (Security); 1074 (System, User32); 6005, 6006 (System, EventLog) | low | always | AU-12 | DISA Windows Server 2022 STIG (audit policy) | yes |
 | User changed own password | 4723 (Security) | low | baseline | IA-5 | Microsoft Appendix L: Events to Monitor | yes |
+| Windows Update or servicing failed | 20, 24, 25, 31, 34, 35 (Microsoft-Windows-WindowsUpdateClient/Operational); 1009 (Setup, Microsoft-Windows-Servicing) | low | baseline | SI-2 | NSA Event Forwarding Guidance (Recommended Events) | yes |
 
 ## RHEL 8 (35 rules)
 
@@ -74,8 +83,8 @@ Catalog version 2; 87 of 87 rules active; file SHA-256 `6332b4ad2ac215b1de7f8d15
 | Direct root login | message pattern | high | always | AC-6(9), IA-2(5) | DISA RHEL 8 STIG (auditd rules) | yes |
 | Kernel module loaded or removed | message pattern | high | always | CM-7, AU-12, SI-7 | DISA RHEL 8 STIG (auditd rules) | yes |
 | Logging service stopped | message pattern | high | always | AU-5, AU-9 | DISA RHEL 8 STIG (auditd rules) | yes |
-| Repeated failed logins for one account (ssh, console, PAM) | message pattern | high | threshold: 3 in 30 min per user | AC-7, AU-6, SI-4 | DISA RHEL 8 STIG (auditd rules); RHEL 8 security hardening guide | yes |
-| Repeated failed logins from one source address | message pattern | high | threshold: 20 in 30 min per source ip | AC-7, SI-4 | DISA RHEL 8 STIG (auditd rules) | yes |
+| Repeated failed logins for one account (ssh, console, PAM) | message pattern | high | threshold: 3 in 60 min per user | AC-7, AU-6, SI-4 | DISA RHEL 8 STIG (auditd rules); RHEL 8 security hardening guide | yes |
+| Repeated failed logins from one source address | message pattern | high | threshold: 20 in 60 min per source ip | AC-7, SI-4 | DISA RHEL 8 STIG (auditd rules) | yes |
 | SELinux set to permissive or disabled | message pattern | high | always | AC-3, CM-6 | DISA RHEL 8 STIG (auditd rules) | yes |
 | SSH server configuration changed | message pattern | high | always | AC-17, CM-6 | RHEL 8 security hardening guide | yes |
 | User or group created, changed or deleted | message pattern | high | always | AC-2(4), AU-2 | DISA RHEL 8 STIG (auditd rules) | yes |
@@ -104,7 +113,7 @@ Catalog version 2; 87 of 87 rules active; file SHA-256 `6332b4ad2ac215b1de7f8d15
 | Rule | Matches | Severity | Flag | NIST 800-53 Rev 5 | Source | On |
 |---|---|---|---|---|---|---|
 | Device configuration changed | message pattern | high | always | CM-3, CM-6, AU-12 | Cisco IOS system message guide | yes |
-| Failed device logins | message pattern | high | threshold: 3 in 30 min per host + source ip | AC-7, SI-4 | Cisco IOS system message guide | yes |
+| Failed device logins | message pattern | high | threshold: 3 in 60 min per host + source ip | AC-7, SI-4 | Cisco IOS system message guide | yes |
 | Port security violation or port disabled | message pattern | high | always | AC-3, SC-7 | Cisco IOS system message guide | yes |
 | Device reloaded or restarted | message pattern | medium | always | AU-12, SI-4 | Cisco IOS system message guide | yes |
 | Device login | message pattern | low | after hours | AC-2(12), AC-17 | Cisco IOS system message guide | yes |
@@ -123,31 +132,34 @@ Catalog version 2; 87 of 87 rules active; file SHA-256 `6332b4ad2ac215b1de7f8d15
 |---|---|
 | AC-2(12) | 3 |
 | AC-2(4) | 15 |
-| AC-3 | 6 |
-| AC-6 | 6 |
+| AC-3 | 8 |
+| AC-6 | 7 |
 | AC-6(9) | 8 |
-| AC-7 | 11 |
-| AC-17 | 4 |
+| AC-7 | 13 |
+| AC-17 | 6 |
 | AU-2 | 6 |
 | AU-4 | 2 |
 | AU-5 | 5 |
-| AU-6 | 6 |
+| AU-6 | 9 |
 | AU-8 | 2 |
 | AU-9 | 6 |
 | AU-12 | 16 |
-| CM-3 | 5 |
-| CM-6 | 12 |
+| CM-3 | 7 |
+| CM-6 | 13 |
 | CM-7 | 2 |
 | CM-7(5) | 1 |
 | CM-8 | 2 |
 | CM-11 | 3 |
+| IA-2 | 1 |
 | IA-2(5) | 1 |
-| IA-5 | 6 |
+| IA-5 | 7 |
 | MP-7 | 2 |
 | SC-7 | 6 |
+| SC-17 | 1 |
 | SC-41 | 1 |
-| SI-3 | 4 |
-| SI-4 | 20 |
+| SI-2 | 1 |
+| SI-3 | 5 |
+| SI-4 | 23 |
 | SI-7 | 3 |
 
 ## What the hosts must send
@@ -162,8 +174,8 @@ Patterns across rules, each reported as its own item.
 
 | Id | Severity | Pattern | Window | NIST |
 | --- | --- | --- | --- | --- |
-| corr-failures-then-success-account | high | **Failed logons followed by a successful logon (same account)**: 3+ of win-logon-failures-burst, rhel-ssh-failures, net-login-failed, then win-logon-success, rhel-login-success, net-login-success, same user | 30 min | AC-7, AU-6, SI-4 |
-| corr-failures-then-success-source | high | **Failed logons followed by a successful logon (same source address)**: 5+ of win-logon-failures-burst, rhel-ssh-failures, net-login-failed, then win-logon-success, rhel-login-success, net-login-success, same source_ip | 30 min | AC-7, SI-4 |
-| corr-password-spray | high | **Password spraying: one address failing against many accounts**: win-logon-failures-burst, rhel-ssh-failures, net-login-failed from one source_ip for 5+ different user | 30 min | AC-7, SI-4 |
+| corr-failures-then-success-account | high | **Failed logons followed by a successful logon (same account)**: 3+ of win-logon-failures-burst, win-dc-auth-failures, rhel-ssh-failures, net-login-failed, then win-logon-success, rhel-login-success, net-login-success, same user | 60 min | AC-7, AU-6, SI-4 |
+| corr-failures-then-success-source | high | **Failed logons followed by a successful logon (same source address)**: 5+ of win-logon-failures-burst, rhel-ssh-failures, net-login-failed, then win-logon-success, rhel-login-success, net-login-success, same source_ip | 60 min | AC-7, SI-4 |
+| corr-password-spray | high | **Password spraying: one address failing against many accounts**: win-logon-failures-burst, win-dc-auth-failures, rhel-ssh-failures, net-login-failed from one source_ip for 5+ different user | 60 min | AC-7, SI-4 |
 | corr-new-account-privileged | high | **New account followed by a privileged group or sudoers change**: 1+ of win-account-created, rhel-account-mgmt, then win-priv-group-member-added, rhel-sudoers-changed, same host | 60 min | AC-2, AC-6, AU-6 |
 | corr-defense-off-then-activity | high | **Logging or protection turned off, followed by other high-risk activity**: 1+ of win-audit-log-cleared, win-audit-policy-changed, win-defender-disabled, rhel-auditd-stopped, rhel-audit-config, rhel-rsyslog-stopped, rhel-av-disabled, rhel-selinux-disabled, then *high, same host | 120 min | AU-5, AU-9, SI-4 |

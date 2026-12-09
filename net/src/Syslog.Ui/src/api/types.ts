@@ -57,6 +57,7 @@ export interface Overview {
   sendersActive: number; overdueSenders: number; stoppedSenders: number; overdue: SenderSummary[];
   hourly: number[]; hourlyFrom: string; openAlerts: number; openHighAlerts: number; recentAlerts: Alert[];
   lastBackup: Run | null; lastRestoreTest: Run | null; lastDaily: ReportBrief | null; lastWeekly: ReportBrief | null;
+  auditDay: string; nextWeeklyAt: string;
   unsignedWeekly: number; cutover: { matchingDays: number; needed: number; lastDay: string | null; lastVerdict: string | null } | null;
 }
 export interface Report {

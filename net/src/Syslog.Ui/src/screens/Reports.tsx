@@ -66,6 +66,11 @@ export function Reports() {
   const [busy, setBusy] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState(false);
+  const [audit, setAudit] = useState<{ day: string; next: string } | null>(null);
+  useEffect(() => {
+    gql<{ overview: { auditDay: string; nextWeeklyAt: string } }>(`{ overview { auditDay nextWeeklyAt } }`)
+      .then((r) => setAudit({ day: r.overview.auditDay, next: r.overview.nextWeeklyAt })).catch(() => {});
+  }, []);
 
   async function load(keep?: string) {
     setLoading(true);
@@ -131,6 +136,12 @@ export function Reports() {
             <button className={`tab ${job === "daily" ? "tab-active" : ""}`} onClick={() => setJob("daily")}>Daily</button>
           </div>
         </div>
+        {job === "weekly" && audit && (
+          <div className="shrink-0 px-3 py-2 border-b border-edge text-[12px] text-dim">
+            Weekly audit day: <span className="text-ink">{audit.day}</span>. Each packet covers the seven days before it and is ready by {dt(audit.next).slice(11, 16)};
+            the next is due {dt(audit.next).slice(0, 10)}. An administrator changes the day on the server with <span className="font-mono">report audit-day</span>.
+          </div>
+        )}
         <StateSlot loading={loading} error={error} empty={!loading && rows.length === 0} onRetry={() => void load()}>
           {!loading && rows.length === 0 ? "No reports yet." : null}
           <div className="flex-1 overflow-auto">

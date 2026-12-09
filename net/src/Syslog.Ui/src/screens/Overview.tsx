@@ -9,6 +9,7 @@ import { ALERT_SEV } from "./Alerts";
 import { dt, tm } from "../state/prefs";
 
 const Q = `{ overview {
+  auditDay nextWeeklyAt
   machine at messagesLast5Min messagesLastHour messagesLast24h sendersActive overdueSenders stoppedSenders openAlerts openHighAlerts unsignedWeekly
   hourly hourlyFrom
   overdue { ${SENDER_FIELDS} }
@@ -137,6 +138,7 @@ export function Overview({ onNavigate }: { onNavigate: (s: Screen) => void }) {
           <div>Weekly: {d.lastWeekly ? `week of ${d.lastWeekly.periodStart} (${d.lastWeekly.status})` : "none yet"}</div>
           {d.unsignedWeekly > 0 ? <div className="text-warn mt-1">{d.unsignedWeekly} weekly packet{d.unsignedWeekly > 1 ? "s" : ""} waiting for sign-off</div>
             : <Dim>all weekly packets signed off</Dim>}
+          <Dim>Audit day {d.auditDay}: next packet {dt(d.nextWeeklyAt).slice(0, 16)}</Dim>
         </Card>
 
         <Card title="Cutover" tone={!cut ? "none" : cut.lastVerdict === "MATCH" ? "ok" : "warn"}>

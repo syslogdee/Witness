@@ -107,6 +107,7 @@ public static class ApiHost
             .AddTypeExtension<ConsoleQueries>()
             .AddTypeExtension<ConsoleQueries2>()
             .AddTypeExtension<ConsoleQueries3>()
+            .AddTypeExtension<CoverageQueries>()
             .AddMutationType<Mutation>()
             .AddTypeExtension<ConsoleMutations>()
             .AddTypeExtension<ConsoleMutations2>()

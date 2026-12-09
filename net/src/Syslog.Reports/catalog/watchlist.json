@@ -1,5 +1,5 @@
 {
-  "catalog_version": 2,
+  "catalog_version": 3,
   "about": "Watchlist for the weekly audit packet and alerts. Each rule names the NIST SP 800-53 Rev 5 controls it serves and where the event comes from. Edit freely: set enabled=false to switch a rule off, change thresholds, or add rules. Every change to this file is recorded in the audit log.",
   "flags_explained": {
     "always": "every occurrence is listed",
@@ -533,7 +533,7 @@
       "enabled": true,
       "threshold": {
         "count": 3,
-        "window_minutes": 30,
+        "window_minutes": 60,
         "group_by": [
           "user"
         ]
@@ -561,11 +561,46 @@
       "enabled": true,
       "threshold": {
         "count": 20,
-        "window_minutes": 30,
+        "window_minutes": 60,
         "group_by": [
           "source_ip"
         ]
       }
+    },
+    {
+      "id": "win-dc-auth-failures",
+      "platform": "windows",
+      "title": "Repeated failed domain logons for one account (seen at the domain controller)",
+      "match": {
+        "event_ids": [
+          4771,
+          4776,
+          4768
+        ],
+        "log": "Security",
+        "text": "(?:Failure Code|Error Code|Result Code):\\s*0x(?!0*19\\b)0*[1-9A-Fa-f]"
+      },
+      "severity": "high",
+      "flag": "threshold",
+      "nist": [
+        "AC-7",
+        "AU-6",
+        "SI-4"
+      ],
+      "sources": [
+        "NSA Event Forwarding Guidance (Recommended Events)",
+        "Microsoft Appendix L: Events to Monitor",
+        "DISA Windows Server 2022 STIG (audit policy)"
+      ],
+      "enabled": true,
+      "threshold": {
+        "count": 3,
+        "window_minutes": 60,
+        "group_by": [
+          "user"
+        ]
+      },
+      "note": "Kerberos pre-authentication failures (4771), failed NTLM credential validation (4776) and refused Kerberos ticket requests (4768): the failures a domain controller records when the computer the user sat at does not forward its own 4625 events. Counted separately from 4625 so one wrong password is never counted twice. Result code 0x19 (pre-authentication required, part of every normal logon) is not a failure and is left out."
     },
     {
       "id": "win-logon-after-hours",
@@ -690,6 +725,32 @@
       "enabled": true
     },
     {
+      "id": "win-outbound-rdp",
+      "platform": "windows",
+      "title": "Outbound Remote Desktop connection started",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              1024
+            ],
+            "log": "Microsoft-Windows-TerminalServices-RDPClient/Operational"
+          }
+        ]
+      },
+      "severity": "low",
+      "flag": "baseline",
+      "nist": [
+        "AC-17",
+        "SI-4"
+      ],
+      "sources": [
+        "NSA Event Forwarding Guidance (Recommended Events)"
+      ],
+      "enabled": true,
+      "note": "A server reaching out to another machine by Remote Desktop; reported when unusual for that server."
+    },
+    {
       "id": "win-user-rights",
       "platform": "windows",
       "title": "User right or system access granted or removed",
@@ -780,11 +841,26 @@
       "platform": "windows",
       "title": "Code integrity: file or driver image hash not valid",
       "match": {
-        "event_ids": [
-          5038,
-          6281
-        ],
-        "log": "Security"
+        "any_of": [
+          {
+            "event_ids": [
+              5038,
+              6281
+            ],
+            "log": "Security"
+          },
+          {
+            "event_ids": [
+              3001,
+              3002,
+              3003,
+              3004,
+              3010,
+              3023
+            ],
+            "log": "Microsoft-Windows-CodeIntegrity/Operational"
+          }
+        ]
       },
       "severity": "high",
       "flag": "always",
@@ -793,7 +869,8 @@
       ],
       "sources": [
         "Microsoft Appendix L: Events to Monitor",
-        "NSA Spotting the Adversary"
+        "NSA Spotting the Adversary",
+        "NSA Event Forwarding Guidance (Recommended Events)"
       ],
       "enabled": true
     },
@@ -805,10 +882,11 @@
         "any_of": [
           {
             "event_ids": [
-              11707,
-              11724,
+              1022,
               1033,
-              1034
+              1034,
+              11707,
+              11724
             ],
             "log": "Application",
             "provider": "MsiInstaller"
@@ -912,6 +990,40 @@
       "enabled": true
     },
     {
+      "id": "win-defender-failures",
+      "platform": "windows",
+      "title": "Defender failed: scan, update, removal or real-time protection error; item restored from quarantine",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              1005,
+              1008,
+              1009,
+              1010,
+              1118,
+              1119,
+              2001,
+              2003,
+              3002,
+              5008
+            ],
+            "log": "Microsoft-Windows-Windows Defender/Operational"
+          }
+        ]
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "SI-3",
+        "SI-4"
+      ],
+      "sources": [
+        "NSA Event Forwarding Guidance (Recommended Events)"
+      ],
+      "enabled": true
+    },
+    {
       "id": "win-firewall-changed",
       "platform": "windows",
       "title": "Windows Firewall rule or setting changed",
@@ -954,15 +1066,25 @@
       "platform": "windows",
       "title": "Windows Firewall service or driver failed",
       "match": {
-        "event_ids": [
-          5027,
-          5028,
-          5029,
-          5030,
-          5035,
-          5037
-        ],
-        "log": "Security"
+        "any_of": [
+          {
+            "event_ids": [
+              5027,
+              5028,
+              5029,
+              5030,
+              5035,
+              5037
+            ],
+            "log": "Security"
+          },
+          {
+            "event_ids": [
+              2009
+            ],
+            "log": "Microsoft-Windows-Windows Firewall With Advanced Security/Firewall"
+          }
+        ]
       },
       "severity": "high",
       "flag": "always",
@@ -971,7 +1093,8 @@
         "SI-4"
       ],
       "sources": [
-        "Microsoft Appendix L: Events to Monitor"
+        "Microsoft Appendix L: Events to Monitor",
+        "NSA Event Forwarding Guidance (Recommended Events)"
       ],
       "enabled": true
     },
@@ -984,6 +1107,7 @@
           {
             "event_ids": [
               1125,
+              1126,
               1127,
               1129
             ],
@@ -1005,17 +1129,55 @@
       ],
       "sources": [
         "Microsoft Appendix L: Events to Monitor",
-        "NSA Spotting the Adversary"
+        "NSA Spotting the Adversary",
+        "NSA Event Forwarding Guidance (Recommended Events)"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-update-failures",
+      "platform": "windows",
+      "title": "Windows Update or servicing failed",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              20,
+              24,
+              25,
+              31,
+              34,
+              35
+            ],
+            "log": "Microsoft-Windows-WindowsUpdateClient/Operational"
+          },
+          {
+            "event_ids": [
+              1009
+            ],
+            "log": "Setup",
+            "provider": "Microsoft-Windows-Servicing"
+          }
+        ]
+      },
+      "severity": "low",
+      "flag": "baseline",
+      "nist": [
+        "SI-2"
+      ],
+      "sources": [
+        "NSA Event Forwarding Guidance (Recommended Events)"
       ],
       "enabled": true
     },
     {
       "id": "win-kerberos-policy",
       "platform": "windows",
-      "title": "Kerberos or domain policy changed",
+      "title": "Kerberos, domain or encrypted-data recovery policy changed",
       "match": {
         "event_ids": [
           4713,
+          4714,
           4739
         ],
         "log": "Security"
@@ -1030,6 +1192,141 @@
         "Microsoft Appendix L: Events to Monitor"
       ],
       "enabled": true
+    },
+    {
+      "id": "win-domain-trust",
+      "platform": "windows",
+      "title": "Domain trust created, removed or changed",
+      "match": {
+        "event_ids": [
+          4706,
+          4707,
+          4716
+        ],
+        "log": "Security"
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "AC-3",
+        "CM-6",
+        "AU-6"
+      ],
+      "sources": [
+        "NSA Event Forwarding Guidance (Recommended Events)",
+        "Microsoft Appendix L: Events to Monitor"
+      ],
+      "enabled": true,
+      "note": "A trust lets accounts from another domain in. Rare and always planned."
+    },
+    {
+      "id": "win-share-changed",
+      "platform": "windows",
+      "title": "Network share created, changed or deleted",
+      "match": {
+        "event_ids": [
+          5142,
+          5143,
+          5144
+        ],
+        "log": "Security"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "AC-3",
+        "CM-3"
+      ],
+      "sources": [
+        "NSA Event Forwarding Guidance (Recommended Events)"
+      ],
+      "enabled": true,
+      "note": "Needs 'Audit File Share' on the hosts."
+    },
+    {
+      "id": "win-credential-backup",
+      "platform": "windows",
+      "title": "Credential Manager credentials backed up or restored",
+      "match": {
+        "event_ids": [
+          5376,
+          5377
+        ],
+        "log": "Security"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "IA-5",
+        "AC-6"
+      ],
+      "sources": [
+        "NSA Event Forwarding Guidance (Recommended Events)",
+        "Microsoft Appendix L: Events to Monitor"
+      ],
+      "enabled": true
+    },
+    {
+      "id": "win-certificate-services",
+      "platform": "windows",
+      "title": "Certificate Services: settings, permissions or templates changed; service started or stopped; certificate revoked",
+      "match": {
+        "event_ids": [
+          4870,
+          4873,
+          4874,
+          4880,
+          4881,
+          4882,
+          4885,
+          4890,
+          4891,
+          4892,
+          4896,
+          4897,
+          4899,
+          4900
+        ],
+        "log": "Security"
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "SC-17",
+        "CM-3",
+        "AU-6"
+      ],
+      "sources": [
+        "NSA Event Forwarding Guidance (Recommended Events)",
+        "Microsoft Appendix L: Events to Monitor"
+      ],
+      "enabled": true,
+      "note": "Only on a certification authority with its auditing on. Certificate requests themselves (4886 to 4888) are not listed: a busy CA makes many."
+    },
+    {
+      "id": "win-nps-denied",
+      "platform": "windows",
+      "title": "Network Policy Server denied access or locked an account",
+      "match": {
+        "event_ids": [
+          6273,
+          6276,
+          6279
+        ],
+        "log": "Security"
+      },
+      "severity": "medium",
+      "flag": "baseline",
+      "nist": [
+        "AC-17",
+        "AC-7",
+        "IA-2"
+      ],
+      "sources": [
+        "NSA Event Forwarding Guidance (Recommended Events)"
+      ],
+      "enabled": true,
+      "note": "Only on a server running NPS (RADIUS). Reported when unusual for that server."
     },
     {
       "id": "win-unexpected-shutdown",
@@ -1119,6 +1416,7 @@
         "any_of": [
           {
             "event_ids": [
+              7000,
               7022,
               7023,
               7024,
@@ -1186,6 +1484,13 @@
               4663
             ],
             "log": "Security"
+          },
+          {
+            "event_ids": [
+              400,
+              410
+            ],
+            "log": "Microsoft-Windows-Kernel-PnP/Device Configuration"
           }
         ]
       },
@@ -1197,7 +1502,8 @@
       ],
       "sources": [
         "NSA Spotting the Adversary",
-        "DISA Windows Server 2022 STIG (audit policy)"
+        "DISA Windows Server 2022 STIG (audit policy)",
+        "NSA Event Forwarding Guidance (Recommended Events)"
       ],
       "enabled": true,
       "note": "Needs 'Audit PNP Activity' and removable-storage auditing on the hosts."
@@ -1223,7 +1529,7 @@
       "enabled": true,
       "threshold": {
         "count": 3,
-        "window_minutes": 30,
+        "window_minutes": 60,
         "group_by": [
           "user"
         ]
@@ -1248,7 +1554,7 @@
       "enabled": true,
       "threshold": {
         "count": 20,
-        "window_minutes": 30,
+        "window_minutes": 60,
         "group_by": [
           "source_ip"
         ]
@@ -1876,7 +2182,7 @@
       "enabled": true,
       "threshold": {
         "count": 3,
-        "window_minutes": 30,
+        "window_minutes": 60,
         "group_by": [
           "host",
           "source_ip"
@@ -2026,7 +2332,7 @@
     "provider": "event source, when the number alone is ambiguous",
     "any_of": "a list of event_ids/log/provider sets; any one matching is enough",
     "logon_types": "4624 logon types to include (2 interactive, 10 remote desktop, 11 cached)",
-    "text": "regular expression on the message text (RHEL and network devices)"
+    "text": "regular expression on the message text (RHEL and network devices). On a Windows rule it is an extra condition: the event must also contain it (for example, only the failed ones)"
   },
   "correlations_explained": {
     "sequence": "at least first_count matches of the 'first' rules, then a match of a 'then' rule, within within_minutes, with the same values for the 'same' fields ('*high' = any other high-severity rule)",
@@ -2039,6 +2345,7 @@
       "kind": "sequence",
       "first": [
         "win-logon-failures-burst",
+        "win-dc-auth-failures",
         "rhel-ssh-failures",
         "net-login-failed"
       ],
@@ -2048,7 +2355,7 @@
         "rhel-login-success",
         "net-login-success"
       ],
-      "within_minutes": 30,
+      "within_minutes": 60,
       "same": [
         "user"
       ],
@@ -2080,7 +2387,7 @@
         "rhel-login-success",
         "net-login-success"
       ],
-      "within_minutes": 30,
+      "within_minutes": 60,
       "same": [
         "source_ip"
       ],
@@ -2100,6 +2407,7 @@
       "kind": "distinct",
       "first": [
         "win-logon-failures-burst",
+        "win-dc-auth-failures",
         "rhel-ssh-failures",
         "net-login-failed"
       ],
@@ -2108,7 +2416,7 @@
       ],
       "distinct": "user",
       "distinct_count": 5,
-      "within_minutes": 30,
+      "within_minutes": 60,
       "severity": "high",
       "nist": [
         "AC-7",

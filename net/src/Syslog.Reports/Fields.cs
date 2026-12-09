@@ -17,6 +17,8 @@ public static partial class Fields
     [GeneratedRegex(@"Account That Was Locked Out:.*?Account Name:\s*([^\s]+)", O)] private static partial Regex WinLocked();
     [GeneratedRegex(@"(?:Target Account|New Account|Member):.*?Account Name:\s*([^\s]+)", O)] private static partial Regex WinTarget();
     [GeneratedRegex(@"Account Name:\s*([^\s]+)", O)] private static partial Regex WinAnyAccount();
+    // 4776 (NTLM credential validation) names the account as "Logon Account".
+    [GeneratedRegex(@"Logon Account:\s*([^\s]+)", O)] private static partial Regex WinLogonAccount();
     [GeneratedRegex(@"Logon Type:\s*(\d+)", O)] private static partial Regex WinLogonType();
     [GeneratedRegex(@"(?:Source Network Address|Client Address|Source Address):\s*(?:::ffff:)?([0-9a-fA-F:.]{3,})", O)] private static partial Regex WinIp();
 
@@ -38,7 +40,7 @@ public static partial class Fields
     {
         if (windows)
         {
-            foreach (var re in (Regex[])[WinFailed(), WinNewLogon(), WinLocked(), WinTarget(), WinAnyAccount()])
+            foreach (var re in (Regex[])[WinFailed(), WinNewLogon(), WinLocked(), WinTarget(), WinAnyAccount(), WinLogonAccount()])
             {
                 var m = re.Match(text);
                 if (m.Success && m.Groups[1].Value is not ("-" or ""))

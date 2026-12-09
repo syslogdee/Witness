@@ -7,6 +7,7 @@ import { Pivot } from "../state/Ui";
 import { rowKeys, sevRank, SortTh, usePanelFocus, useSort } from "../components/Table";
 import { dt, loadFilters, saveFilters } from "../state/prefs";
 import { ALERT_SEV } from "./Alerts";
+import { CoveragePanel } from "./Coverage";
 
 interface Rule { id: string; platform: string; title: string; severity: string; flag: string; enabled: boolean; matches: string;
   threshold: string | null; nist: string[]; sources: string[]; note: string | null; }
@@ -22,7 +23,7 @@ const FLAG: Record<string, string> = {
   always: "every occurrence", threshold: "count in a window", after_hours: "outside business hours",
   baseline: "unusual for the host", silence: "sender stops", context: "used by correlations",
 };
-type Tab = "rules" | "correlations" | "test";
+type Tab = "rules" | "correlations" | "test" | "coverage";
 
 export function Watchlist() {
   const saved = loadFilters("watchlist", { platform: "", severity: "", text: "", disabled: true });
@@ -65,6 +66,7 @@ export function Watchlist() {
             <button className={`tab ${tab === "rules" ? "tab-active" : ""}`} onClick={() => setTab("rules")}>Rules ({w.rules.length})</button>
             <button className={`tab ${tab === "correlations" ? "tab-active" : ""}`} onClick={() => setTab("correlations")}><Term k="correlation">Correlations</Term>&nbsp;({w.correlations.length})</button>
             <button className={`tab ${tab === "test" ? "tab-active" : ""}`} onClick={() => setTab("test")}>Test a message</button>
+            <button className={`tab ${tab === "coverage" ? "tab-active" : ""}`} onClick={() => setTab("coverage")}>NSA event coverage</button>
           </div>
           <span className="flex-1" />
           <span className="text-dim font-mono truncate" title={w.sha256 ?? ""}>{w.path}{w.modified ? ` · changed ${dt(w.modified)}` : ""}</span>
@@ -135,6 +137,7 @@ export function Watchlist() {
       )}
 
       {tab === "test" && <Tester w={w} />}
+      {tab === "coverage" && <CoveragePanel />}
       {trial && <TrialDrawer ruleId={trial.ruleId} title={trial.title} onClose={() => setTrial(null)} />}
     </div>
   );

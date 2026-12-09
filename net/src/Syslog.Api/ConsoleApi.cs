@@ -16,6 +16,9 @@ public sealed record ApiContext(string DataDirectory, string HealthFile, string 
     public string WatchlistFile { get; init; } = Path.Combine(AppContext.BaseDirectory, "watchlist.json");
     public Syslog.Reports.HostSettings Hosts { get; init; } = new();
     /// <summary>Where sender names set from the console are kept.</summary>
+    /// <summary>The day of the weekly audit and the time its packet is made (Reports:WeeklyDay, Reports:WeeklyAt).</summary>
+    public string WeeklyDay { get; init; } = "Mon";
+    public string WeeklyAt { get; init; } = "06:30";
     public string AliasFile { get; init; } = Path.Combine(DataDirectory, "host-aliases.json");
     public string Version { get; init; } = typeof(ApiContext).Assembly.GetName().Version?.ToString(3) ?? "";
     public string SettingsFile { get; init; } = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
@@ -38,7 +41,8 @@ public sealed record AlertDto(long Id, DateTimeOffset RaisedAt, string RuleId, s
 public sealed record OverviewDto(string Machine, DateTimeOffset At, HealthDto Health, long MessagesLast5Min, long MessagesLastHour, long MessagesLast24h,
                                  int SendersActive, int OverdueSenders, int StoppedSenders, IReadOnlyList<SenderSummaryDto> Overdue,
                                  IReadOnlyList<long> Hourly, DateTimeOffset HourlyFrom, int OpenAlerts, int OpenHighAlerts, IReadOnlyList<AlertDto> RecentAlerts,
-                                 RunDto? LastBackup, RunDto? LastRestoreTest, ReportBriefDto? LastDaily, ReportBriefDto? LastWeekly, int UnsignedWeekly, CutoverDto? Cutover);
+                                 RunDto? LastBackup, RunDto? LastRestoreTest, ReportBriefDto? LastDaily, ReportBriefDto? LastWeekly, int UnsignedWeekly, CutoverDto? Cutover,
+                                 string AuditDay, DateTimeOffset NextWeeklyAt);
 public sealed record ReviewDto(DateTimeOffset ReviewedAt, string ReviewedBy, string Note);
 public sealed record ReportFileDto(string Name, long Bytes);
 public sealed record ReportDto(string Job, DateOnly PeriodStart, DateOnly PeriodEnd, string Status, DateTimeOffset? FinishedAt, string? Sha256, bool Emailed,
@@ -117,7 +121,22 @@ public sealed class ConsoleQueries
                                stats.Count(x => x.Hourly[^24..].Any(n => n > 0)), overdue.Count, stats.Count(x => x.Status == "stopped"),
                                overdue.Take(8).Select(x => SenderSummaryDto.From(x, 7)).ToList(), hourly, hourlyFrom,
                                (int)open, (int)openHigh, alerts, backup, restore, daily, weekly, (int)unsigned,
-                               ReadCutover(Path.Combine(ctx.CompareDirectory, "reports", "history.csv")));
+                               ReadCutover(Path.Combine(ctx.CompareDirectory, "reports", "history.csv")),
+                               Syslog.Reports.ReportJobs.ParseDay(ctx.WeeklyDay).ToString(), NextWeekly(ctx, DateTime.Now));
+    }
+
+    /// <summary>When the next weekly packet is made: the next audit day at the weekly time (local).</summary>
+    internal static DateTimeOffset NextWeekly(ApiContext ctx, DateTime nowLocal)
+    {
+        var day = Syslog.Reports.ReportJobs.ParseDay(ctx.WeeklyDay);
+        var at = TimeOnly.TryParse(ctx.WeeklyAt, CultureInfo.InvariantCulture, out var t) ? t : new TimeOnly(6, 30);
+        var d = DateOnly.FromDateTime(nowLocal);
+        while (d.DayOfWeek != day || d.ToDateTime(at) <= nowLocal)
+        {
+            d = d.AddDays(1);
+        }
+        var when = d.ToDateTime(at);
+        return new DateTimeOffset(when, TimeZoneInfo.Local.GetUtcOffset(when));
     }
 
     private static async Task<long> SafeCount(NpgsqlConnection c, string sql, CancellationToken ct)

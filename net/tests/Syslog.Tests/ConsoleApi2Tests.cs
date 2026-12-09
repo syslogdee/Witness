@@ -44,7 +44,7 @@ public sealed class ConsoleApi2Tests
         var hit = Assert.Single(r.Hits, h => h.RuleId == "rhel-ssh-failures");
         Assert.Equal("admin", hit.User);
         Assert.Equal("203.0.113.9", hit.SourceIp);
-        Assert.Contains("3 within 30 minutes", hit.Note, StringComparison.Ordinal);
+        Assert.Contains("3 within 60 minutes", hit.Note, StringComparison.Ordinal);
     }
 
     [Fact]

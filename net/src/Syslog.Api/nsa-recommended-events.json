@@ -1,0 +1,1443 @@
+{
+ "title": "NSA Event Forwarding Guidance: recommended events to collect",
+ "url": "https://github.com/nsacyber/Event-Forwarding-Guidance",
+ "published": "2019-04-12",
+ "license": "U.S. Government work, CC0 1.0",
+ "events": [
+  {
+   "category": "Account Usage",
+   "name": "Account Lockouts",
+   "id": 4740,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "Account Login with Explicit Credentials",
+   "id": 4648,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "Account Name Changed",
+   "id": 4781,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "Account removed from Local Sec. Grp.",
+   "id": 4733,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "Create Profile failed",
+   "id": 1518,
+   "log": "Application",
+   "source": "Microsoft-Windows-User Profiles Service"
+  },
+  {
+   "category": "Account Usage",
+   "name": "Credential Authentication",
+   "id": 4776,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "Credentials backed up",
+   "id": 5376,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "Credentials restored",
+   "id": 5377,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "Failed User Account Login",
+   "id": 4625,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "Group Assigned to new Session",
+   "id": 300,
+   "log": "Microsoft-Windows-LSA/Operational",
+   "source": "LsaSrv"
+  },
+  {
+   "category": "Account Usage",
+   "name": "Logoff Event",
+   "id": 4634,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "Logon with Special Privs",
+   "id": 4672,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "New User Account Created",
+   "id": 4720,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "New User Account Enabled",
+   "id": 4722,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "Password Hash Accessed",
+   "id": 4782,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "Password Policy Checking API called",
+   "id": 4793,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "Security-enabled Group Created",
+   "id": 4731,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "Security-Enabled group Modification",
+   "id": 4735,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "SID History add attempted on Account",
+   "id": 4766,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "SID History added to Account",
+   "id": 4765,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "Successful User Account Login",
+   "id": 4624,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "Temp Profile Logon",
+   "id": 1511,
+   "log": "Application",
+   "source": "Microsoft-Windows-User Profiles Service"
+  },
+  {
+   "category": "Account Usage",
+   "name": "User Account Deleted",
+   "id": 4726,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "User Account Disabled",
+   "id": 4725,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "User Account Unlocked",
+   "id": 4767,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "User Added to Privileged Group",
+   "id": 4728,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "User Added to Privileged Group",
+   "id": 4732,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "User Added to Privileged Group",
+   "id": 4756,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Account Usage",
+   "name": "User Right Assigned",
+   "id": 4704,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Application Crashes",
+   "name": "App Crash",
+   "id": 1000,
+   "log": "Application",
+   "source": "Application Error"
+  },
+  {
+   "category": "Application Crashes",
+   "name": "App Error",
+   "id": 1000,
+   "log": "Application",
+   "source": "Application Error"
+  },
+  {
+   "category": "Application Crashes",
+   "name": "App Hang",
+   "id": 1002,
+   "log": "Application",
+   "source": "Application Hang"
+  },
+  {
+   "category": "Application Crashes",
+   "name": "BSOD",
+   "id": 1001,
+   "log": "System",
+   "source": "Microsoft-Windows-WER-SystemErrorReporting"
+  },
+  {
+   "category": "Application Crashes",
+   "name": "WER",
+   "id": 1001,
+   "log": "Application",
+   "source": "Windows Error Reporting"
+  },
+  {
+   "category": "Application Whitelisting",
+   "name": "Application Installed",
+   "id": 8023,
+   "log": "Microsoft-Windows-AppLocker/Packaged app-Deployment",
+   "source": "Microsoft-Windows-AppLocker"
+  },
+  {
+   "category": "Application Whitelisting",
+   "name": "Application Ran",
+   "id": 8020,
+   "log": "Microsoft-Windows-AppLocker/Packaged app-Execution",
+   "source": "Microsoft-Windows-AppLocker"
+  },
+  {
+   "category": "Application Whitelisting",
+   "name": "AppLocker Block",
+   "id": 8002,
+   "log": "Microsoft-Windows-AppLocker/EXE and DLL",
+   "source": "Microsoft-Windows-AppLocker"
+  },
+  {
+   "category": "Application Whitelisting",
+   "name": "AppLocker Block",
+   "id": 8003,
+   "log": "Microsoft-Windows-AppLocker/EXE and DLL",
+   "source": "Microsoft-Windows-AppLocker"
+  },
+  {
+   "category": "Application Whitelisting",
+   "name": "AppLocker Block",
+   "id": 8004,
+   "log": "Microsoft-Windows-AppLocker/EXE and DLL",
+   "source": "Microsoft-Windows-AppLocker"
+  },
+  {
+   "category": "Application Whitelisting",
+   "name": "AppLocker Warning",
+   "id": 8006,
+   "log": "Microsoft-Windows-AppLocker/MSI and Script",
+   "source": "Microsoft-Windows-AppLocker"
+  },
+  {
+   "category": "Application Whitelisting",
+   "name": "AppLocker Warning",
+   "id": 8007,
+   "log": "Microsoft-Windows-AppLocker/MSI and Script",
+   "source": "Microsoft-Windows-AppLocker"
+  },
+  {
+   "category": "Application Whitelisting",
+   "name": "Process Created",
+   "id": 4688,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Application Whitelisting",
+   "name": "Process Terminated",
+   "id": 4689,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Application Whitelisting",
+   "name": "Script or Installer ran",
+   "id": 8005,
+   "log": "Microsoft-Windows-AppLocker/MSI and Script",
+   "source": "Microsoft-Windows-AppLocker"
+  },
+  {
+   "category": "Application Whitelisting",
+   "name": "SRP Block",
+   "id": 865,
+   "log": "Application",
+   "source": "Microsoft-Windows-SoftwareRestrictionPolicies"
+  },
+  {
+   "category": "Application Whitelisting",
+   "name": "SRP Block",
+   "id": 866,
+   "log": "Application",
+   "source": "Microsoft-Windows-SoftwareRestrictionPolicies"
+  },
+  {
+   "category": "Application Whitelisting",
+   "name": "SRP Block",
+   "id": 867,
+   "log": "Application",
+   "source": "Microsoft-Windows-SoftwareRestrictionPolicies"
+  },
+  {
+   "category": "Application Whitelisting",
+   "name": "SRP Block",
+   "id": 868,
+   "log": "Application",
+   "source": "Microsoft-Windows-SoftwareRestrictionPolicies"
+  },
+  {
+   "category": "Application Whitelisting",
+   "name": "SRP Block",
+   "id": 882,
+   "log": "Application",
+   "source": "Microsoft-Windows-SoftwareRestrictionPolicies"
+  },
+  {
+   "category": "Boot Events",
+   "name": "Shutdown Initiate Failed",
+   "id": 1074,
+   "log": "System",
+   "source": "User32"
+  },
+  {
+   "category": "Boot Events",
+   "name": "Windows Shutdown",
+   "id": 13,
+   "log": "System",
+   "source": "Microsoft-Windows-Kernel-General"
+  },
+  {
+   "category": "Boot Events",
+   "name": "Windows Startup",
+   "id": 12,
+   "log": "System",
+   "source": "Microsoft-Windows-Kernel-General"
+  },
+  {
+   "category": "Certificate Services",
+   "name": "CA Permissions Corrupted or Missing",
+   "id": 90,
+   "log": "Microsoft-Windows-CertificationAuthority",
+   "source": "Microsoft-Windows-CertificationAuthority"
+  },
+  {
+   "category": "Certificate Services",
+   "name": "CA Services Request",
+   "id": 4886,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Certificate Services",
+   "name": "Certificate Manager Settings Changed",
+   "id": 4890,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Certificate Services",
+   "name": "Certificate Request Attributes Changed",
+   "id": 4874,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Certificate Services",
+   "name": "Certificate Request Extension Changed",
+   "id": 4873,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Certificate Services",
+   "name": "Certificate Revoked",
+   "id": 4870,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Certificate Services",
+   "name": "Certificate Services approved request",
+   "id": 4887,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Certificate Services",
+   "name": "Certificate Services Audit Filter Changed",
+   "id": 4885,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Certificate Services",
+   "name": "Certificate Services Configuration Changed",
+   "id": 4891,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Certificate Services",
+   "name": "Certificate Services denied request",
+   "id": 4888,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Certificate Services",
+   "name": "Certificate Services Loaded Template",
+   "id": 4898,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Certificate Services",
+   "name": "Certificate Services Permissions Changed",
+   "id": 4882,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Certificate Services",
+   "name": "Certificate Services Property Changed",
+   "id": 4892,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Certificate Services",
+   "name": "Certificate Services Started",
+   "id": 4880,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Certificate Services",
+   "name": "Certificate Services Stopped",
+   "id": 4881,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Certificate Services",
+   "name": "Certificate Services Template Security Updated",
+   "id": 4900,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Certificate Services",
+   "name": "Certificate Services Template Updated",
+   "id": 4899,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Certificate Services",
+   "name": "Entries Removed from Certificate Database",
+   "id": 4896,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Clearing Event Logs",
+   "name": "Event Log Service Shutdown",
+   "id": 1100,
+   "log": "Security",
+   "source": "Microsoft-Windows-EventLog"
+  },
+  {
+   "category": "Clearing Event Logs",
+   "name": "Event Log was Cleared",
+   "id": 104,
+   "log": "System",
+   "source": "Microsoft-Windows-Eventlog"
+  },
+  {
+   "category": "Clearing Event Logs",
+   "name": "Event Log was Cleared",
+   "id": 1102,
+   "log": "Security",
+   "source": "Microsoft-Windows-Eventlog"
+  },
+  {
+   "category": "DNS/Directory Services",
+   "name": "Directory service created",
+   "id": 5137,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "DNS/Directory Services",
+   "name": "Directory service deleted",
+   "id": 5141,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "DNS/Directory Services",
+   "name": "Directory service modified",
+   "id": 5136,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "DNS/Directory Services",
+   "name": "Directory service moved",
+   "id": 5139,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "DNS/Directory Services",
+   "name": "Directory service recovered",
+   "id": 5138,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "DNS/Directory Services",
+   "name": "DNS Query Complete",
+   "id": 3008,
+   "log": "Microsoft-Windows-DNS-Client/Operational",
+   "source": "Microsoft-Windows-DNS-Client"
+  },
+  {
+   "category": "DNS/Directory Services",
+   "name": "DNS Request/Response",
+   "id": 256,
+   "log": "Microsoft-Windows-DNSServer/Analytical",
+   "source": "Microsoft-Windows-DNSServer"
+  },
+  {
+   "category": "DNS/Directory Services",
+   "name": "DNS Request/Response",
+   "id": 257,
+   "log": "Microsoft-Windows-DNSServer/Analytical",
+   "source": "Microsoft-Windows-DNSServer"
+  },
+  {
+   "category": "DNS/Directory Services",
+   "name": "DNS Response Complete",
+   "id": 3020,
+   "log": "Microsoft-Windows-DNS-Client/Operational",
+   "source": "Microsoft-Windows-DNS-Client"
+  },
+  {
+   "category": "External Media Detection",
+   "name": "New Device Information",
+   "id": 43,
+   "log": "Microsoft-Windows-USB-USBHUB3-Analytic",
+   "source": "Microsoft-Windows-USB-USBHUB3"
+  },
+  {
+   "category": "External Media Detection",
+   "name": "New Mass Storage Installation",
+   "id": 400,
+   "log": "Microsoft-Windows-Kernel-PnP/Device Configuration",
+   "source": "Microsoft-Windows-Kernel-PnP"
+  },
+  {
+   "category": "External Media Detection",
+   "name": "New Mass Storage Installation",
+   "id": 410,
+   "log": "Microsoft-Windows-Kernel-PnP/Device Configuration",
+   "source": "Microsoft-Windows-Kernel-PnP"
+  },
+  {
+   "category": "Group Policy Errors",
+   "name": "Generic Internal Error",
+   "id": 1126,
+   "log": "System",
+   "source": "Microsoft-Windows-GroupPolicy"
+  },
+  {
+   "category": "Group Policy Errors",
+   "name": "Group Policy Application Failed due to Connectivity",
+   "id": 1129,
+   "log": "System",
+   "source": "Microsoft-Windows-GroupPolicy"
+  },
+  {
+   "category": "Group Policy Errors",
+   "name": "Internal Error",
+   "id": 1125,
+   "log": "System",
+   "source": "Microsoft-Windows-GroupPolicy"
+  },
+  {
+   "category": "Kernel Driver Signing",
+   "name": "Code Integrity Check",
+   "id": 3001,
+   "log": "Microsoft-Windows-CodeIntegrity/Operational",
+   "source": "Microsoft-Windows-CodeIntegrity"
+  },
+  {
+   "category": "Kernel Driver Signing",
+   "name": "Code Integrity Check",
+   "id": 3002,
+   "log": "Microsoft-Windows-CodeIntegrity/Operational",
+   "source": "Microsoft-Windows-CodeIntegrity"
+  },
+  {
+   "category": "Kernel Driver Signing",
+   "name": "Code Integrity Check",
+   "id": 3003,
+   "log": "Microsoft-Windows-CodeIntegrity/Operational",
+   "source": "Microsoft-Windows-CodeIntegrity"
+  },
+  {
+   "category": "Kernel Driver Signing",
+   "name": "Code Integrity Check",
+   "id": 3004,
+   "log": "Microsoft-Windows-CodeIntegrity/Operational",
+   "source": "Microsoft-Windows-CodeIntegrity"
+  },
+  {
+   "category": "Kernel Driver Signing",
+   "name": "Code Integrity Check",
+   "id": 3010,
+   "log": "Microsoft-Windows-CodeIntegrity/Operational",
+   "source": "Microsoft-Windows-CodeIntegrity"
+  },
+  {
+   "category": "Kernel Driver Signing",
+   "name": "Code Integrity Check",
+   "id": 3023,
+   "log": "Microsoft-Windows-CodeIntegrity/Operational",
+   "source": "Microsoft-Windows-CodeIntegrity"
+  },
+  {
+   "category": "Kernel Driver Signing",
+   "name": "Detected an invalid image hash of a file",
+   "id": 5038,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Kernel Driver Signing",
+   "name": "Detected an invalid page hash of an image file",
+   "id": 6281,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Kernel Driver Signing",
+   "name": "Failed Kernel Driver Loading",
+   "id": 219,
+   "log": "System",
+   "source": "Microsoft-Windows-Kernel-PnP"
+  },
+  {
+   "category": "Microsoft Cryptography API",
+   "name": "Cert Trust Chain Build Failed",
+   "id": 11,
+   "log": "Microsoft-Windows-CAPI2/Operational",
+   "source": "Microsoft-Windows-CAPI2"
+  },
+  {
+   "category": "Microsoft Cryptography API",
+   "name": "Private Key Accessed",
+   "id": 70,
+   "log": "Microsoft-Windows-CAPI2/Operational",
+   "source": "Microsoft-Windows-CAPI2"
+  },
+  {
+   "category": "Microsoft Cryptography API",
+   "name": "X.509 Object",
+   "id": 90,
+   "log": "Microsoft-Windows-CAPI2/Operational",
+   "source": "Microsoft-Windows-CAPI2"
+  },
+  {
+   "category": "Mobile Device Activities",
+   "name": "Disconnect from Wireless connection",
+   "id": 8003,
+   "log": "Microsoft-Windows-WLAN-AutoConfig/Operational",
+   "source": "Microsoft-Windows-WLAN-AutoConfig"
+  },
+  {
+   "category": "Mobile Device Activities",
+   "name": "Network Connection and Disconnection Status (Wired and Wireless)",
+   "id": 10000,
+   "log": "Microsoft-Windows-NetworkProfile/Operational",
+   "source": "Microsoft-Windows-NetworkProfile"
+  },
+  {
+   "category": "Mobile Device Activities",
+   "name": "Network Connection and Disconnection Status (Wired and Wireless)",
+   "id": 10001,
+   "log": "Microsoft-Windows-NetworkProfile/Operational",
+   "source": "Microsoft-Windows-NetworkProfile"
+  },
+  {
+   "category": "Mobile Device Activities",
+   "name": "Starting a Wireless connection",
+   "id": 8000,
+   "log": "Microsoft-Windows-WLAN-AutoConfig/Operational",
+   "source": "Microsoft-Windows-WLAN-AutoConfig"
+  },
+  {
+   "category": "Mobile Device Activities",
+   "name": "Starting a Wireless connection",
+   "id": 8011,
+   "log": "Microsoft-Windows-WLAN-AutoConfig/Operational",
+   "source": "Microsoft-Windows-WLAN-AutoConfig"
+  },
+  {
+   "category": "Mobile Device Activities",
+   "name": "Successfully connected to a Wireless connection",
+   "id": 8001,
+   "log": "Microsoft-Windows-WLAN-AutoConfig/Operational",
+   "source": "Microsoft-Windows-WLAN-AutoConfig"
+  },
+  {
+   "category": "Mobile Device Activities",
+   "name": "Wireless Association Status",
+   "id": 11000,
+   "log": "Microsoft-Windows-WLAN-AutoConfig/Operational",
+   "source": "Microsoft-Windows-WLAN-AutoConfig"
+  },
+  {
+   "category": "Mobile Device Activities",
+   "name": "Wireless Association Status",
+   "id": 11001,
+   "log": "Microsoft-Windows-WLAN-AutoConfig/Operational",
+   "source": "Microsoft-Windows-WLAN-AutoConfig"
+  },
+  {
+   "category": "Mobile Device Activities",
+   "name": "Wireless Association Status",
+   "id": 11002,
+   "log": "Microsoft-Windows-WLAN-AutoConfig/Operational",
+   "source": "Microsoft-Windows-WLAN-AutoConfig"
+  },
+  {
+   "category": "Mobile Device Activities",
+   "name": "Wireless Authentication Started and Failed",
+   "id": 12011,
+   "log": "Microsoft-Windows-WLAN-AutoConfig/Operational",
+   "source": "Microsoft-Windows-WLAN-AutoConfig"
+  },
+  {
+   "category": "Mobile Device Activities",
+   "name": "Wireless Authentication Started and Failed",
+   "id": 12012,
+   "log": "Microsoft-Windows-WLAN-AutoConfig/Operational",
+   "source": "Microsoft-Windows-WLAN-AutoConfig"
+  },
+  {
+   "category": "Mobile Device Activities",
+   "name": "Wireless Authentication Started and Failed",
+   "id": 12013,
+   "log": "Microsoft-Windows-WLAN-AutoConfig/Operational",
+   "source": "Microsoft-Windows-WLAN-AutoConfig"
+  },
+  {
+   "category": "Mobile Device Activities",
+   "name": "Wireless Connection Failed",
+   "id": 8002,
+   "log": "Microsoft-Windows-WLAN-AutoConfig/Operational",
+   "source": "Microsoft-Windows-WLAN-AutoConfig"
+  },
+  {
+   "category": "Mobile Device Activities",
+   "name": "Wireless Security Started, Stopped, Successful, or Failed",
+   "id": 11004,
+   "log": "Microsoft-Windows-WLAN-AutoConfig/Operational",
+   "source": "Microsoft-Windows-WLAN-AutoConfig"
+  },
+  {
+   "category": "Mobile Device Activities",
+   "name": "Wireless Security Started, Stopped, Successful, or Failed",
+   "id": 11005,
+   "log": "Microsoft-Windows-WLAN-AutoConfig/Operational",
+   "source": "Microsoft-Windows-WLAN-AutoConfig"
+  },
+  {
+   "category": "Mobile Device Activities",
+   "name": "Wireless Security Started, Stopped, Successful, or Failed",
+   "id": 11010,
+   "log": "Microsoft-Windows-WLAN-AutoConfig/Operational",
+   "source": "Microsoft-Windows-WLAN-AutoConfig"
+  },
+  {
+   "category": "Mobile Device Activities",
+   "name": "Wireless Security Started, Stopped, Successful, or Failed",
+   "id": 11006,
+   "log": "Microsoft-Windows-WLAN-AutoConfig/Operational",
+   "source": "Microsoft-Windows-WLAN-AutoConfig"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Encrypted Data Recovery Policy Changed",
+   "id": 4714,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Kerberos Policy Changed",
+   "id": 4713,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Kerberos Service Ticket Req. Failed",
+   "id": 4769,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Network Policy Server Denied Access",
+   "id": 6273,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Network Policy Server Discarded Accounting Request",
+   "id": 6275,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Network Policy Server Discarded Request",
+   "id": 6274,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Network Policy Server Granted Access",
+   "id": 6272,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Network Policy Server Granted Full Access",
+   "id": 6278,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Network Policy Server Granted Probationary Access",
+   "id": 6277,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Network Policy Server Locked Account",
+   "id": 6279,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Network Policy Server Quarantined User",
+   "id": 6276,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Network Policy Server Unlocked Account",
+   "id": 6280,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Network share accessed",
+   "id": 5140,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Network Share Checked",
+   "id": 5145,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Network Share Created",
+   "id": 5142,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Network Share Deleted",
+   "id": 5144,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "New Trust for Domain",
+   "id": 4706,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Outbound TS Connect Attempt",
+   "id": 1024,
+   "log": "Microsoft-Windows-TerminalServices-RDPClient/Operational",
+   "source": "Microsoft-Windows-TerminalServices-ClientActiveXCore"
+  },
+  {
+   "category": "Network Policy",
+   "name": "RADIUS User assigned IP",
+   "id": 20250,
+   "log": "RemoteAccess",
+   "source": "Microsoft-Windows-MPRMSG"
+  },
+  {
+   "category": "Network Policy",
+   "name": "RADIUS User Authenticated",
+   "id": 20274,
+   "log": "RemoteAccess",
+   "source": "Microsoft-Windows-MPRMSG"
+  },
+  {
+   "category": "Network Policy",
+   "name": "RADIUS User Disconnected",
+   "id": 20275,
+   "log": "RemoteAccess",
+   "source": "Microsoft-Windows-MPRMSG"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Role Separation Enabled",
+   "id": 4897,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "System Audit Policy Changed",
+   "id": 4719,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Trusted Domain Information Modified",
+   "id": 4716,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "TS Session Disconnect",
+   "id": 4779,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "TS Session Reconnect",
+   "id": 4778,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "Network Policy",
+   "name": "Wireless 802.1X Auth",
+   "id": 5632,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "PowerShell Activities",
+   "name": "Get-MessageTrackingLog cmdlet",
+   "id": 800,
+   "log": "Powershell",
+   "source": "Microsoft-Windows-Powershell"
+  },
+  {
+   "category": "PowerShell Activities",
+   "name": "Remote Connection",
+   "id": 169,
+   "log": "Powershell",
+   "source": "Microsoft-Windows-Powershell"
+  },
+  {
+   "category": "PowerShell Activities",
+   "name": "Exception Raised",
+   "id": 4103,
+   "log": "Microsoft-Windows-Powershell/Operational",
+   "source": "Microsoft-Windows-Powershell"
+  },
+  {
+   "category": "PowerShell Activities",
+   "name": "Exception Raised",
+   "id": 4104,
+   "log": "Microsoft-Windows-Powershell/Operational",
+   "source": "Microsoft-Windows-Powershell"
+  },
+  {
+   "category": "PowerShell Activities",
+   "name": "Exception Raised",
+   "id": 4105,
+   "log": "Microsoft-Windows-Powershell/Operational",
+   "source": "Microsoft-Windows-Powershell"
+  },
+  {
+   "category": "PowerShell Activities",
+   "name": "Exception Raised",
+   "id": 4106,
+   "log": "Microsoft-Windows-Powershell/Operational",
+   "source": "Microsoft-Windows-Powershell"
+  },
+  {
+   "category": "Printing Services",
+   "name": "Printing Document",
+   "id": 307,
+   "log": "Microsoft-Windows-PrintService/Operational",
+   "source": "Microsoft-Windows-PrintService"
+  },
+  {
+   "category": "Software and Service Installation",
+   "name": "New Application Installation",
+   "id": 903,
+   "log": "Microsoft-Windows-Application-Experience/Program-Inventory",
+   "source": "Microsoft-Windows-Application-Experience"
+  },
+  {
+   "category": "Software and Service Installation",
+   "name": "New Application Installation",
+   "id": 904,
+   "log": "Microsoft-Windows-Application-Experience/Program-Inventory",
+   "source": "Microsoft-Windows-Application-Experience"
+  },
+  {
+   "category": "Software and Service Installation",
+   "name": "New Kernel Filter Driver",
+   "id": 6,
+   "log": "System",
+   "source": "Microsoft-Windows-FilterManager"
+  },
+  {
+   "category": "Software and Service Installation",
+   "name": "New MSI File Installed",
+   "id": 1022,
+   "log": "Application",
+   "source": "MsiInstaller"
+  },
+  {
+   "category": "Software and Service Installation",
+   "name": "New MSI File Installed",
+   "id": 1033,
+   "log": "Application",
+   "source": "MsiInstaller"
+  },
+  {
+   "category": "Software and Service Installation",
+   "name": "New Windows Service",
+   "id": 7045,
+   "log": "System",
+   "source": "Service Control Manager"
+  },
+  {
+   "category": "Software and Service Installation",
+   "name": "Removed Application",
+   "id": 907,
+   "log": "Microsoft-Windows-Application-Experience/Program-Inventory",
+   "source": "Microsoft-Windows-Application-Experience"
+  },
+  {
+   "category": "Software and Service Installation",
+   "name": "Removed Application",
+   "id": 908,
+   "log": "Microsoft-Windows-Application-Experience/Program-Inventory",
+   "source": "Microsoft-Windows-Application-Experience"
+  },
+  {
+   "category": "Software and Service Installation",
+   "name": "Service Start Failure",
+   "id": 7000,
+   "log": "System",
+   "source": "Service Control Manager"
+  },
+  {
+   "category": "Software and Service Installation",
+   "name": "Summary of Software Activities",
+   "id": 800,
+   "log": "Microsoft-Windows-Application-Experience/Program-Inventory",
+   "source": "Microsoft-Windows-Application-Experience"
+  },
+  {
+   "category": "Software and Service Installation",
+   "name": "Update Packages Installed",
+   "id": 2,
+   "log": "Setup",
+   "source": "Microsoft-Windows-Servicing"
+  },
+  {
+   "category": "Software and Service Installation",
+   "name": "Updated Application",
+   "id": 905,
+   "log": "Microsoft-Windows-Application-Experience/Program-Inventory",
+   "source": "Microsoft-Windows-Application-Experience"
+  },
+  {
+   "category": "Software and Service Installation",
+   "name": "Updated Application",
+   "id": 906,
+   "log": "Microsoft-Windows-Application-Experience/Program-Inventory",
+   "source": "Microsoft-Windows-Application-Experience"
+  },
+  {
+   "category": "Software and Service Installation",
+   "name": "Windows Update Installed",
+   "id": 19,
+   "log": "System",
+   "source": "Microsoft-Windows-WindowsUpdateClient"
+  },
+  {
+   "category": "System Integrity",
+   "name": "Registry Modification",
+   "id": 4657,
+   "log": "Security",
+   "source": "Microsoft-Windows-Security-Auditing"
+  },
+  {
+   "category": "System Integrity",
+   "name": "System Time Changed",
+   "id": 1,
+   "log": "System",
+   "source": "Microsoft-Windows-Kernel-General"
+  },
+  {
+   "category": "System or Service Failures",
+   "name": "Windows Service Fails or Crashes",
+   "id": 7022,
+   "log": "System",
+   "source": "Service Control Manager"
+  },
+  {
+   "category": "System or Service Failures",
+   "name": "Windows Service Fails or Crashes",
+   "id": 7023,
+   "log": "System",
+   "source": "Service Control Manager"
+  },
+  {
+   "category": "System or Service Failures",
+   "name": "Windows Service Fails or Crashes",
+   "id": 7024,
+   "log": "System",
+   "source": "Service Control Manager"
+  },
+  {
+   "category": "System or Service Failures",
+   "name": "Windows Service Fails or Crashes",
+   "id": 7026,
+   "log": "System",
+   "source": "Service Control Manager"
+  },
+  {
+   "category": "System or Service Failures",
+   "name": "Windows Service Fails or Crashes",
+   "id": 7031,
+   "log": "System",
+   "source": "Service Control Manager"
+  },
+  {
+   "category": "System or Service Failures",
+   "name": "Windows Service Fails or Crashes",
+   "id": 7032,
+   "log": "System",
+   "source": "Service Control Manager"
+  },
+  {
+   "category": "System or Service Failures",
+   "name": "Windows Service Fails or Crashes",
+   "id": 7034,
+   "log": "System",
+   "source": "Service Control Manager"
+  },
+  {
+   "category": "Task Scheduler Activities",
+   "name": "New Task Registered",
+   "id": 106,
+   "log": "Microsoft-Windows-TaskScheduler/Operational",
+   "source": "Microsoft-Windows-TaskScheduler"
+  },
+  {
+   "category": "Task Scheduler Activities",
+   "name": "Task Deleted",
+   "id": 141,
+   "log": "Microsoft-Windows-TaskScheduler/Operational",
+   "source": "Microsoft-Windows-TaskScheduler"
+  },
+  {
+   "category": "Task Scheduler Activities",
+   "name": "Task Disabled",
+   "id": 142,
+   "log": "Microsoft-Windows-TaskScheduler/Operational",
+   "source": "Microsoft-Windows-TaskScheduler"
+  },
+  {
+   "category": "Task Scheduler Activities",
+   "name": "Task Launched",
+   "id": 200,
+   "log": "Microsoft-Windows-TaskScheduler/Operational",
+   "source": "Microsoft-Windows-TaskScheduler"
+  },
+  {
+   "category": "Windows Defender Activities",
+   "name": "Action on Malware Failed",
+   "id": 1008,
+   "log": "Microsoft-Windows-Windows Defender/Operational",
+   "source": "Microsoft-Windows-Windows Defender"
+  },
+  {
+   "category": "Windows Defender Activities",
+   "name": "Detected Malware",
+   "id": 1006,
+   "log": "Microsoft-Windows-Windows Defender/Operational",
+   "source": "Microsoft-Windows-Windows Defender"
+  },
+  {
+   "category": "Windows Defender Activities",
+   "name": "Detected Malware",
+   "id": 1116,
+   "log": "Microsoft-Windows-Windows Defender/Operational",
+   "source": "Microsoft-Windows-Windows Defender"
+  },
+  {
+   "category": "Windows Defender Activities",
+   "name": "Failed to remove item from quarantine",
+   "id": 1010,
+   "log": "Microsoft-Windows-Windows Defender/Operational",
+   "source": "Microsoft-Windows-Windows Defender"
+  },
+  {
+   "category": "Windows Defender Activities",
+   "name": "Failed to update engine",
+   "id": 2003,
+   "log": "Microsoft-Windows-Windows Defender/Operational",
+   "source": "Microsoft-Windows-Windows Defender"
+  },
+  {
+   "category": "Windows Defender Activities",
+   "name": "Failed to update signatures",
+   "id": 2001,
+   "log": "Microsoft-Windows-Windows Defender/Operational",
+   "source": "Microsoft-Windows-Windows Defender"
+  },
+  {
+   "category": "Windows Defender Activities",
+   "name": "File Restored from Quarantine",
+   "id": 1009,
+   "log": "Microsoft-Windows-Windows Defender/Operational",
+   "source": "Microsoft-Windows-Windows Defender"
+  },
+  {
+   "category": "Windows Defender Activities",
+   "name": "Malware Removal Error",
+   "id": 1118,
+   "log": "Microsoft-Windows-Windows Defender/Operational",
+   "source": "Microsoft-Windows-Windows Defender"
+  },
+  {
+   "category": "Windows Defender Activities",
+   "name": "Malware Removal Fatal Error",
+   "id": 1119,
+   "log": "Microsoft-Windows-Windows Defender/Operational",
+   "source": "Microsoft-Windows-Windows Defender"
+  },
+  {
+   "category": "Windows Defender Activities",
+   "name": "Malware Removed",
+   "id": 1007,
+   "log": "Microsoft-Windows-Windows Defender/Operational",
+   "source": "Microsoft-Windows-Windows Defender"
+  },
+  {
+   "category": "Windows Defender Activities",
+   "name": "Malware Removed",
+   "id": 1117,
+   "log": "Microsoft-Windows-Windows Defender/Operational",
+   "source": "Microsoft-Windows-Windows Defender"
+  },
+  {
+   "category": "Windows Defender Activities",
+   "name": "Real-Time Protection failed",
+   "id": 3002,
+   "log": "Microsoft-Windows-Windows Defender/Operational",
+   "source": "Microsoft-Windows-Windows Defender"
+  },
+  {
+   "category": "Windows Defender Activities",
+   "name": "Reverting to last known good set of signatures",
+   "id": 2004,
+   "log": "Microsoft-Windows-Windows Defender/Operational",
+   "source": "Microsoft-Windows-Windows Defender"
+  },
+  {
+   "category": "Windows Defender Activities",
+   "name": "Scan Failed",
+   "id": 1005,
+   "log": "Microsoft-Windows-Windows Defender/Operational",
+   "source": "Microsoft-Windows-Windows Defender"
+  },
+  {
+   "category": "Windows Defender Activities",
+   "name": "Unexpected Error",
+   "id": 5008,
+   "log": "Microsoft-Windows-Windows Defender/Operational",
+   "source": "Microsoft-Windows-Windows Defender"
+  },
+  {
+   "category": "Windows Firewall",
+   "name": "Firewall Failed to load Group Policy",
+   "id": 2009,
+   "log": "Microsoft-Windows-Windows Firewall With Advanced Security/Firewall",
+   "source": "Microsoft-Windows-Windows Firewall With Advanced Security"
+  },
+  {
+   "category": "Windows Firewall",
+   "name": "Firewall Rule Add",
+   "id": 2004,
+   "log": "Microsoft-Windows-Windows Firewall With Advanced Security/Firewall",
+   "source": "Microsoft-Windows-Windows Firewall With Advanced Security"
+  },
+  {
+   "category": "Windows Firewall",
+   "name": "Firewall Rule Change",
+   "id": 2005,
+   "log": "Microsoft-Windows-Windows Firewall With Advanced Security/Firewall",
+   "source": "Microsoft-Windows-Windows Firewall With Advanced Security"
+  },
+  {
+   "category": "Windows Firewall",
+   "name": "Firewall Rules Deleted",
+   "id": 2006,
+   "log": "Microsoft-Windows-Windows Firewall With Advanced Security/Firewall",
+   "source": "Microsoft-Windows-Windows Firewall With Advanced Security"
+  },
+  {
+   "category": "Windows Firewall",
+   "name": "Firewall Rules Deleted",
+   "id": 2033,
+   "log": "Microsoft-Windows-Windows Firewall With Advanced Security/Firewall",
+   "source": "Microsoft-Windows-Windows Firewall With Advanced Security"
+  },
+  {
+   "category": "Windows Update Errors",
+   "name": "Hotpatching Failed",
+   "id": 1009,
+   "log": "Setup",
+   "source": "Microsoft-Windows-Servicing"
+  },
+  {
+   "category": "Windows Update Errors",
+   "name": "Windows Update Failed",
+   "id": 20,
+   "log": "Microsoft-Windows-WindowsUpdateClient/Operational",
+   "source": "Microsoft-Windows-WindowsUpdateClient"
+  },
+  {
+   "category": "Windows Update Errors",
+   "name": "Windows Update Failed",
+   "id": 24,
+   "log": "Microsoft-Windows-WindowsUpdateClient/Operational",
+   "source": "Microsoft-Windows-WindowsUpdateClient"
+  },
+  {
+   "category": "Windows Update Errors",
+   "name": "Windows Update Failed",
+   "id": 25,
+   "log": "Microsoft-Windows-WindowsUpdateClient/Operational",
+   "source": "Microsoft-Windows-WindowsUpdateClient"
+  },
+  {
+   "category": "Windows Update Errors",
+   "name": "Windows Update Failed",
+   "id": 31,
+   "log": "Microsoft-Windows-WindowsUpdateClient/Operational",
+   "source": "Microsoft-Windows-WindowsUpdateClient"
+  },
+  {
+   "category": "Windows Update Errors",
+   "name": "Windows Update Failed",
+   "id": 34,
+   "log": "Microsoft-Windows-WindowsUpdateClient/Operational",
+   "source": "Microsoft-Windows-WindowsUpdateClient"
+  },
+  {
+   "category": "Windows Update Errors",
+   "name": "Windows Update Failed",
+   "id": 35,
+   "log": "Microsoft-Windows-WindowsUpdateClient/Operational",
+   "source": "Microsoft-Windows-WindowsUpdateClient"
+  }
+ ]
+}

@@ -17,6 +17,10 @@ public sealed class ReportSettings
     /// <summary>The watchlist file; a relative path is relative to the program folder.</summary>
     public string Watchlist { get; set; } = "watchlist.json";
     public string DailyAt { get; set; } = "06:00";
+    /// <summary>
+    /// The day of the weekly log audit (Mon to Sun). The weekly packet is made that morning, at WeeklyAt,
+    /// and covers the seven days before it: for "Wed", Wednesday to Tuesday.
+    /// </summary>
     public string WeeklyDay { get; set; } = "Mon";
     public string WeeklyAt { get; set; } = "06:30";
     public int CatchUpDays { get; set; } = 14;
@@ -54,7 +58,52 @@ public sealed partial class ReportJobs(string connectionString, ReportSettings s
         return (At(first), At(first.AddDays(days)));
     }
 
-    public static DateOnly WeekStart(DateOnly d) => d.AddDays(-(((int)d.DayOfWeek + 6) % 7));
+    /// <summary>The first day of the audit week that <paramref name="d"/> falls in, for weeks that start on <paramref name="first"/>.</summary>
+    public static DateOnly WeekStart(DateOnly d, DayOfWeek first = DayOfWeek.Monday) => d.AddDays(-(((int)d.DayOfWeek - (int)first + 7) % 7));
+
+    /// <summary>"Mon", "wednesday" and the like as a day; Monday when it cannot be read.</summary>
+    public static DayOfWeek ParseDay(string? day)
+    {
+        var t = (day ?? "").Trim();
+        foreach (var d in Enum.GetValues<DayOfWeek>())
+        {
+            if (t.Length >= 3 && d.ToString().StartsWith(t, StringComparison.OrdinalIgnoreCase))
+            {
+                return d;
+            }
+        }
+        return DayOfWeek.Monday;
+    }
+
+    /// <summary>The day of the weekly audit (Reports:WeeklyDay): audit weeks start on it.</summary>
+    public DayOfWeek AuditDay => ParseDay(settings.WeeklyDay);
+
+    /// <summary>The first day of the audit week that <paramref name="d"/> falls in.</summary>
+    public DateOnly WeekStartFor(DateOnly d) => WeekStart(d, AuditDay);
+
+    /// <summary>
+    /// The name of a week in file names and tables: "2026-W49" for a Monday week (the ISO week), and
+    /// "2026-W49-Wed" for a week that starts on another day, so packets made before and after the audit
+    /// day was changed never share a file name.
+    /// </summary>
+    public static string WeekLabel(DateOnly weekStart)
+    {
+        var d = weekStart.ToDateTime(TimeOnly.MinValue);
+        var iso = string.Create(CultureInfo.InvariantCulture, $"{ISOWeek.GetYear(d)}-W{ISOWeek.GetWeekOfYear(d):00}");
+        return weekStart.DayOfWeek == DayOfWeek.Monday ? iso : iso + "-" + weekStart.DayOfWeek.ToString()[..3];
+    }
+
+    /// <summary>The start of the existing weekly packet whose seven days include <paramref name="d"/>, if there is one.</summary>
+    public async Task<DateOnly?> WeeklyContainingAsync(DateOnly d, CancellationToken ct)
+    {
+        await using var c = new NpgsqlConnection(connectionString);
+        await c.OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = new NpgsqlCommand(
+            "SELECT period_start FROM syslog.report_runs WHERE job = 'weekly' AND period_start <= @t AND period_end > @t ORDER BY period_start DESC LIMIT 1", c);
+        cmd.Parameters.AddWithValue("t", LocalRange(d, 1).From.UtcDateTime);
+        return await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) is DateTime t
+            ? DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(t, DateTimeKind.Utc), TimeZoneInfo.Local)) : null;
+    }
 
     // ── run ──────────────────────────────────────────────────────────────
 
@@ -274,8 +323,7 @@ public sealed partial class ReportJobs(string connectionString, ReportSettings s
             ins.Parameters.AddWithValue("s", sha);
             await ins.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
         }
-        var d = weekStart.ToDateTime(TimeOnly.MinValue);
-        var iso = string.Create(CultureInfo.InvariantCulture, $"{ISOWeek.GetYear(d)}-W{ISOWeek.GetWeekOfYear(d):00}");
+        var iso = WeekLabel(weekStart);
         await AuditAsync(c, "report_reviewed", $"weekly {iso} reviewed by {by.Trim()}{(string.IsNullOrWhiteSpace(note) ? "" : ": " + note)}; packet sha256={sha}", ct).ConfigureAwait(false);
         return iso;
     }
@@ -350,16 +398,23 @@ public sealed partial class ReportJobs(string connectionString, ReportSettings s
                 due.Add((Daily, d));
             }
         }
+        // Weekly: audit weeks start on the audit day, and each packet is due on the morning its week ends
+        // (the next audit day). After the audit day is changed, weeks on the new boundary that earlier
+        // packets already cover in full are not made again; the first new packet overlaps the last old one
+        // by a few days, so no day falls between two packets.
         var weeklyAt = TimeOnly.Parse(settings.WeeklyAt, CultureInfo.InvariantCulture);
-        var weekDay = Enum.GetValues<DayOfWeek>().First(x => x.ToString().StartsWith(settings.WeeklyDay, StringComparison.OrdinalIgnoreCase));
-        for (var ws = WeekStart(today).AddDays(-7 * Math.Max(1, (settings.CatchUpDays / 7) + 1)); ws < WeekStart(today); ws = ws.AddDays(7))
+        var coveredTo = done.Where(kv => kv.Key.Item1 == Weekly && kv.Value.Status == "done")
+            .Select(kv => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(kv.Key.Item2, TimeZoneInfo.Local)).AddDays(7))
+            .DefaultIfEmpty(DateOnly.MinValue).Max();
+        var thisWeek = WeekStartFor(today);
+        for (var ws = thisWeek.AddDays(-7 * Math.Max(1, (settings.CatchUpDays / 7) + 1)); ws < thisWeek; ws = ws.AddDays(7))
         {
-            var reportDay = ws.AddDays(7);
-            while (reportDay.DayOfWeek != weekDay)
+            var exists = done.ContainsKey((Weekly, LocalRange(ws, 1).From.UtcDateTime));
+            if (!exists && ws.AddDays(7) <= coveredTo)
             {
-                reportDay = reportDay.AddDays(1);
+                continue;
             }
-            if (ws.AddDays(7) > firstData && nowLocal >= reportDay.ToDateTime(weeklyAt) && Needed(Weekly, ws))
+            if (ws.AddDays(7) > firstData && nowLocal >= ws.AddDays(7).ToDateTime(weeklyAt) && Needed(Weekly, ws))
             {
                 due.Add((Weekly, ws));
             }

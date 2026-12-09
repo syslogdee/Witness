@@ -127,7 +127,7 @@ public static class Logbook_
 
     // ── itemized logbook entries ─────────────────────────────────────────
 
-    private static readonly string[] FailureRules = ["win-logon-failures-burst", "rhel-ssh-failures", "net-login-failed", "win-logon-failures-source", "rhel-ssh-failures-source"];
+    private static readonly string[] FailureRules = ["win-logon-failures-burst", "win-dc-auth-failures", "rhel-ssh-failures", "net-login-failed", "win-logon-failures-source", "rhel-ssh-failures-source"];
     private static readonly string[] LockoutRules = ["win-lockout", "rhel-faillock"];
 
     /// <summary>One logbook line per incident: every high and medium finding, in time order.</summary>
@@ -180,8 +180,18 @@ public static class Logbook_
         return a + " to " + (sameDay ? TimeZoneInfo.ConvertTime(i.Last, TimeZoneInfo.Local).ToString("HH:mm", CultureInfo.InvariantCulture) : Local(i.Last));
     }
 
+    /// <summary>How failed logons are grouped, with the count and window the watchlist actually uses.</summary>
+    internal static string FailedLogonGrouping(Watchlist? w)
+    {
+        var t = w?.Enabled.FirstOrDefault(r => r.Id == "win-logon-failures-burst")?.Threshold
+                ?? w?.Enabled.FirstOrDefault(r => r.Flag == "threshold" && r.Threshold is { GroupBy: ["user"] })?.Threshold;
+        return t is null
+            ? "Failed logons are grouped: a run for one account makes one item, however long it lasts."
+            : string.Create(CultureInfo.InvariantCulture, $"Failed logons are grouped: {t.Count} or more for one account within {t.WindowMinutes} minutes make one item, however long the run lasts.");
+    }
+
     /// <summary>The "Logbook items" table: one row per incident, ready to copy.</summary>
-    public static void ItemsTable(StringBuilder b, List<Item> items, int max = 400)
+    public static void ItemsTable(StringBuilder b, List<Item> items, int max = 400, Watchlist? watchlist = null)
     {
         ArgumentNullException.ThrowIfNull(b);
         ArgumentNullException.ThrowIfNull(items);
@@ -192,7 +202,7 @@ public static class Logbook_
             return;
         }
         b.Append(CultureInfo.InvariantCulture, $"<p class=\"small\">{items.Count} item(s), one per incident, in time order (local time). ")
-         .Append("Failed logons are grouped: 3 or more for one account within 30 minutes make one item, however long the run lasts. Also in the attached logbook_items CSV.</p>");
+         .Append(FailedLogonGrouping(watchlist)).Append(" Also in the attached logbook_items CSV.</p>");
         b.Append("<table><tr><th>When</th><th>System</th><th>Account</th><th>Source</th><th>What happened</th><th>Count</th><th>NIST</th><th style=\"width:14%\">Action taken</th></tr>");
         foreach (var i in items.Take(max))
         {
@@ -233,8 +243,7 @@ public static class Logbook_
         b.Append("<table><tr><th>Week</th><th>Signed off</th><th>By</th><th>Note</th></tr>");
         foreach (var (start, r) in earlier)
         {
-            var d = start.ToDateTime(TimeOnly.MinValue);
-            var iso = string.Create(CultureInfo.InvariantCulture, $"{ISOWeek.GetYear(d)}-W{ISOWeek.GetWeekOfYear(d):00}");
+            var iso = ReportJobs.WeekLabel(start);
             b.Append("<tr><td>").Append(iso).Append("</td><td>")
              .Append(r is null ? "<b>not yet</b>" : E(TimeZoneInfo.ConvertTime(r.ReviewedAt, TimeZoneInfo.Local).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)))
              .Append("</td><td>").Append(E(r?.ReviewedBy)).Append("</td><td>").Append(E(r?.Note)).Append("</td></tr>");

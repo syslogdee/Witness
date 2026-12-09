@@ -8,8 +8,8 @@ public sealed record MessageRow(long Id, DateTimeOffset At, string Ip, string Ho
 
 /// <summary>
 /// Which watchlist rules a message matches: Windows rules by event ID, event log, provider and
-/// logon type; text rules by their pattern on the raw message (only for messages without an
-/// event ID). Shared by the reports and the live alert engine, so both always agree.
+/// logon type (and, when the rule has a pattern, by that too); text rules by their pattern on
+/// the raw message (only for messages without an event ID). Shared by the reports and the live alert engine, so both always agree.
 /// </summary>
 public sealed class RuleMatcher
 {
@@ -84,25 +84,33 @@ public sealed class RuleMatcher
                 {
                     continue;
                 }
+                // A pattern on a Windows rule is an extra condition (for example, only the events with a failure code).
+                if (r.Text is not null && !Matches(r.Text, m.Message))
+                {
+                    continue;
+                }
                 yield return (r, m.Message);
             }
             yield break;
         }
         foreach (var r in _text)
         {
-            bool matched;
-            try
-            {
-                matched = r.Text!.IsMatch(m.Raw);
-            }
-            catch (RegexMatchTimeoutException)
-            {
-                matched = false;
-            }
-            if (matched)
+            if (Matches(r.Text!, m.Raw))
             {
                 yield return (r, m.Raw);
             }
+        }
+    }
+
+    private static bool Matches(Regex re, string text)
+    {
+        try
+        {
+            return re.IsMatch(text);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
         }
     }
 

@@ -1,13 +1,13 @@
 # Witness: installing beside the production server
 
-Release 0.13.0. The new server runs on the SAME machine as the current
+Release 0.14.0. The new server runs on the SAME machine as the current
 (production) syslog server until cutover, on its own ports, so the two never
 compete: the current server keeps UDP 514; the new one uses UDP 5514 and
 TCP 5468. Everything is one program, `SyslogServer.exe`, plus PostgreSQL.
 
 ## Upgrading (the production server today): one command
 
-0.13.0 brings everything since 0.3.1: the web console (an overview page, alerts
+0.14.0 brings everything since 0.3.1: the web console (an overview page, alerts
 with desktop notifications, reports with sign-off, search, senders, the
 watchlist with a rule tester, live messages, rules, users, settings, system log,
 over https), real-time alerts (e-mail within seconds, and
@@ -45,12 +45,33 @@ there and says why; nothing after that step is done.
 Within a few minutes of starting, Witness makes the daily reports it has data
 for (up to 14 days back) and last week's packet, and e-mails them.
 
+## What changed in the watchlist (0.14.0)
+
+- **Failed logins are counted over 60 minutes** (3 for one account, 20 from one
+  address), to match an account-lockout window of 60 minutes in Group Policy.
+  It was 30. The "failures then a success" and password-spraying patterns use
+  60 minutes too.
+- **Failed domain logons seen at the domain controller now count**: Kerberos
+  pre-authentication failures (4771), failed NTLM validation (4776) and refused
+  Kerberos tickets (4768). Before, only 4625 counted, which a domain controller
+  does not record for a wrong password typed at another computer. They are
+  counted separately from 4625, so one wrong password is never counted twice.
+- **More events from NSA's Event Forwarding Guidance are watched**: domain
+  trusts, network shares created or deleted, Credential Manager backups,
+  Certificate Services changes, Network Policy Server denials, outbound Remote
+  Desktop, Defender failures, code-integrity and removable-storage events from
+  their own logs, and Windows Update failures. `WATCHLIST.md` lists every rule.
+
+The upgrade replaces `watchlist.json` only if it was never edited on site. If
+it was, yours is kept and the new one is saved beside it as
+`watchlist.json.new`: copy across what you want.
+
 ## Real-time alerts and Witness Notifier
 
 Every new message is checked against the watchlist within about 10 seconds.
 Each incident raises one alert: an always-rule (a lockout, a cleared audit log,
 an account added to Administrators...) at once; a failed-login run when the third
-failure within 30 minutes arrives; a correlation when its pattern completes
+failure within 60 minutes arrives; a correlation when its pattern completes
 (failures then a success, password spraying, a new account made privileged,
 logging turned off then other activity). Repeats of the same incident update
 that alert instead of raising another, so a long run is one e-mail.
@@ -125,6 +146,13 @@ In the console:
   **name** there: it is used from then on in the console, reports, alerts and
   the per-host log folder, is kept in `D:\SyslogV2\host-aliases.json` (laid
   over `Hosts:Aliases` from appsettings.json), and is recorded in the system log.
+- **Watchlist, "NSA event coverage"**: the Windows events NSA recommends
+  collecting (its Event Forwarding Guidance list), set against this server: for
+  each, whether a watchlist rule looks at it and how often it arrived in the
+  last 1, 7 or 30 days. "On the watchlist, not arriving" points at hosts that do
+  not audit or forward an event; "Arriving, not on the watchlist" at events
+  that are stored but never reported. It also says if the forwarder's message
+  layout does not let Witness read the Windows log name.
 - **Watchlist**: the rules and correlations in `watchlist.json`, with what each
   matches, its threshold, NIST controls and sources. "Test a message": paste a
   syslog line, or a message from Search with its event ID, to see which rules
@@ -236,8 +264,21 @@ with PASSED. `.\SyslogServer.exe backup list` shows the backups later.
 
 ## The weekly review
 
-The weekly packet (Monday 06:30, e-mailed and saved in
-`D:\SyslogV2\reports\weekly`) opens with:
+The weekly packet is made on the morning of the **weekly audit day** (06:30,
+e-mailed and saved in `D:\SyslogV2\reports\weekly`) and covers the seven days
+before it, so it is ready for the audit. The audit day is Monday unless changed:
+
+    .\SyslogServer.exe report audit-day          shows it, and when the next packet is due
+    .\SyslogServer.exe report audit-day Wed      changes it (as administrator)
+
+With Wednesday, packets cover Wednesday to Tuesday. After a change, one packet
+is made straight away for the seven days before the last new audit day, so no
+day falls between the old packets and the new ones; it overlaps the last old
+packet by a few days. Packets on a day other than Monday carry the day in their
+name (`weekly_2026-W50-Wed.html`). The setting is `Reports:WeeklyDay`, with the
+time in `Reports:WeeklyAt`. The console shows the audit day on Reports and Overview.
+
+The packet opens with:
 - **Logbook entry**: every field for the logbook, filled in, in the logbook's
   order (period, systems, events reviewed, integrity, gaps, findings, items
   needing action, report and its SHA-256), with blank lines for the reviewer.
@@ -247,7 +288,7 @@ The weekly packet (Monday 06:30, e-mailed and saved in
 - **Logbook items**: one row per incident, in time order: when, system,
   account, source address, what happened, count, NIST control, and a blank
   "Action taken" column. Failed logons are one row per run: 3 or more for one
-  account within 30 minutes, noting a lockout or a successful logon that
+  account within 60 minutes, noting a lockout or a successful logon that
   followed. Also in `logbook_items_<week>.csv`. The daily report has the same
   table for its day.
 
@@ -486,6 +527,7 @@ senders. Detailed steps will come with the cutover release.
 | `report daily [YYYY-MM-DD]` | Makes (or re-makes) a day's report; yesterday if no date |
 | `report weekly [a date in the week]` | Makes the weekly audit packet; last week if no date |
 | `report due` | Makes every report that is due and missing, as the service does |
+| `report audit-day [Mon..Sun]` | Shows the day of the weekly audit, or changes it (the weekly packet is made that morning) |
 | `... --no-email` | Add to any `report` command to save without e-mailing |
 | `test-email` | Sends one test message and shows each step |
 | `watchlist` | Checks `watchlist.json` and writes `WATCHLIST.md` |

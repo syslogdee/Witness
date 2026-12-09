@@ -310,6 +310,97 @@ public static class Commands
 
     // ── reports ──────────────────────────────────────────────────────────
 
+    /// <summary>
+    /// report audit-day [Mon..Sun]: shows the day of the weekly audit, or changes it (Reports:WeeklyDay in
+    /// appsettings.json) and restarts the service. The weekly packet is made that morning and covers the
+    /// seven days before it.
+    /// </summary>
+    private static int AuditDay(Settings s, ReportJobs jobs, string? day)
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        void Describe(DayOfWeek audit)
+        {
+            var start = ReportJobs.WeekStart(today, audit);          // the audit week under way
+            var next = start.AddDays(7);
+            if (audit == today.DayOfWeek && TimeOnly.FromDateTime(DateTime.Now) < TimeOnly.Parse(s.Reports.WeeklyAt, inv))
+            {
+                next = today;
+                start = today.AddDays(-7);
+            }
+            Console.WriteLine($"  The weekly packet is made every {audit} at {s.Reports.WeeklyAt} and covers {audit} to {(DayOfWeek)(((int)audit + 6) % 7)}.");
+            Console.WriteLine($"  Next: {next.ToString("ddd MMM d", inv)}, covering {next.AddDays(-7).ToString("ddd MMM d", inv)} to {next.AddDays(-1).ToString("ddd MMM d", inv)}.");
+        }
+        if (string.IsNullOrWhiteSpace(day))
+        {
+            Console.WriteLine($"Weekly audit day: {jobs.AuditDay}.");
+            Describe(jobs.AuditDay);
+            Console.WriteLine("To change it:  SyslogServer.exe report audit-day Wed");
+            return 0;
+        }
+        var wanted = Enum.GetValues<DayOfWeek>().Where(d => day.Trim().Length >= 3 && d.ToString().StartsWith(day.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
+        if (wanted.Count != 1)
+        {
+            Console.WriteLine($"\"{day}\" is not a day. Use Mon, Tue, Wed, Thu, Fri, Sat or Sun.");
+            return 2;
+        }
+        var audit = wanted[0];
+        var path = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
+        try
+        {
+            var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
+            var reports = root["Reports"] as System.Text.Json.Nodes.JsonObject ?? new System.Text.Json.Nodes.JsonObject();
+            root["Reports"] ??= reports;
+            reports["WeeklyDay"] = audit.ToString()[..3];
+            File.Copy(path, path + ".before-audit-day", overwrite: true);
+            File.WriteAllText(path, Syslog.Ops.SettingsMerge.Format(root));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        {
+            Console.WriteLine($"appsettings.json could not be changed: {e.Message}");
+            Console.WriteLine("Run this in PowerShell opened as administrator.");
+            return 1;
+        }
+        Console.WriteLine($"Weekly audit day set to {audit} (Reports:WeeklyDay; the previous appsettings.json is kept beside it).");
+        Describe(audit);
+        if (audit != jobs.AuditDay)
+        {
+            var bridge = ReportJobs.WeekStart(today, audit).AddDays(-7);
+            Console.WriteLine($"  So that no day is missed, a packet for {bridge.ToString("ddd MMM d", inv)} to {bridge.AddDays(6).ToString("ddd MMM d", inv)} is made within a few minutes");
+            Console.WriteLine("  of the restart, unless earlier packets already cover those days. It overlaps the last packet by a few days.");
+        }
+        if (OperatingSystem.IsWindows())
+        {
+            RestartService();
+        }
+        else
+        {
+            Console.WriteLine("Restart Witness for it to take effect.");
+        }
+        return 0;
+    }
+
+    [SupportedOSPlatform("windows")]
+    private static void RestartService()
+    {
+        try
+        {
+            using var svc = new System.ServiceProcess.ServiceController(ServiceName);
+            if (svc.Status == System.ServiceProcess.ServiceControllerStatus.Running)
+            {
+                svc.Stop();
+                svc.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(60));
+            }
+            svc.Start();
+            svc.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Running, TimeSpan.FromSeconds(60));
+            Console.WriteLine("Witness restarted.");
+        }
+        catch (Exception e) when (e is InvalidOperationException or System.ServiceProcess.TimeoutException or System.ComponentModel.Win32Exception)
+        {
+            Console.WriteLine($"Restart Witness yourself for it to take effect (as administrator): Restart-Service {ServiceName}   ({e.Message})");
+        }
+    }
+
     /// <summary>report daily [YYYY-MM-DD] | report weekly [any day in the week] | report due [--no-email]</summary>
     public static async Task<int> ReportAsync(Settings s, string[] args)
     {
@@ -327,9 +418,14 @@ public static class Commands
                 todo = [(ReportJobs.Daily, a.Length > 1 ? DateOnly.ParseExact(a[1], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : today.AddDays(-1))];
                 break;
             case "weekly":
+                // No date: the audit week that ended most recently. A date: the packet that already covers it
+                // (it may be on an earlier audit day's boundary), else the audit week it falls in.
                 var inWeek = a.Length > 1 ? DateOnly.ParseExact(a[1], "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture) : today.AddDays(-7);
-                todo = [(ReportJobs.Weekly, ReportJobs.WeekStart(inWeek))];
+                var existing = a.Length > 1 ? await jobs.WeeklyContainingAsync(inWeek, CancellationToken.None).ConfigureAwait(false) : null;
+                todo = [(ReportJobs.Weekly, existing ?? jobs.WeekStartFor(inWeek))];
                 break;
+            case "audit-day":
+                return AuditDay(s, jobs, a.Length > 1 ? a[1] : null);
             case "due":
                 todo = await jobs.DueAsync(DateTime.Now, CancellationToken.None).ConfigureAwait(false);
                 if (todo.Count == 0)
@@ -340,6 +436,7 @@ public static class Commands
                 break;
             default:
                 Console.WriteLine("Usage: SyslogServer.exe report daily [YYYY-MM-DD] | weekly [a date in the week] | due   [--no-email]");
+                Console.WriteLine("       SyslogServer.exe report audit-day [Mon..Sun]     the day of the weekly audit (shows it, or changes it)");
                 return 2;
         }
         var ok = true;
@@ -383,11 +480,7 @@ public static class Commands
             return i >= 0 && i + 1 < args.Length ? args[i + 1] : null;
         }
         var status = await jobs.ReviewStatusAsync(12, CancellationToken.None).ConfigureAwait(false);
-        static string Iso(DateOnly d)
-        {
-            var t = d.ToDateTime(TimeOnly.MinValue);
-            return string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{System.Globalization.ISOWeek.GetYear(t)}-W{System.Globalization.ISOWeek.GetWeekOfYear(t):00}");
-        }
+        static string Iso(DateOnly d) => ReportJobs.WeekLabel(d);
         if (args.FirstOrDefault()?.Equals("sign", StringComparison.OrdinalIgnoreCase) == true)
         {
             var by = Opt("--by");
@@ -400,7 +493,8 @@ public static class Commands
             var dateArg = args.Skip(1).FirstOrDefault(a => !a.StartsWith("--", StringComparison.Ordinal) && a != by && a != Opt("--note"));
             if (dateArg is not null)
             {
-                week = ReportJobs.WeekStart(DateOnly.ParseExact(dateArg, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture));
+                var day = DateOnly.ParseExact(dateArg, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                week = await jobs.WeeklyContainingAsync(day, CancellationToken.None).ConfigureAwait(false) ?? jobs.WeekStartFor(day);
             }
             else
             {

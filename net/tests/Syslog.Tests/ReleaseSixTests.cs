@@ -122,7 +122,7 @@ public class ReleaseSixTests
         Assert.Equal(5, w.Correlations.Count);
         var burst = w.Rules.Single(r => r.Id == "win-logon-failures-burst");
         Assert.Equal(3, burst.Threshold!.Count);
-        Assert.Equal(30, burst.Threshold.WindowMinutes);
+        Assert.Equal(60, burst.Threshold.WindowMinutes);
 
         w.Correlations.Add(new Correlation { Id = "bad", Title = "x", Kind = "sequence", First = ["no-such-rule"], Then = ["win-lockout"], Same = ["user"] });
         Assert.Contains(w.Validate(), p => p.Contains("no rule called no-such-rule", StringComparison.Ordinal));

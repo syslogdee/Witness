@@ -24,7 +24,7 @@ public sealed class ReportOutput
 public static class ReportWriter
 {
     private static readonly string[] SevNames = ["Emergency", "Alert", "Critical", "Error", "Warning", "Notice", "Informational", "Debug"];
-    private static readonly string[] FailedLoginRules = ["win-logon-failures-burst", "rhel-ssh-failures", "net-login-failed"];
+    private static readonly string[] FailedLoginRules = ["win-logon-failures-burst", "win-dc-auth-failures", "rhel-ssh-failures", "net-login-failed"];
     private static readonly string[] MalwareRules = ["rhel-aide", "rhel-av", "rhel-av-disabled", "win-defender-detection", "win-defender-disabled", "win-code-integrity"];
 
     // ── daily ────────────────────────────────────────────────────────────
@@ -47,7 +47,7 @@ public static class ReportWriter
                high + med == 0 ? "nothing at high or medium severity" : $"{high} high and {med} medium items need attention (below)");
 
         var items = Logbook_.Items(findings);
-        Logbook_.ItemsTable(b, items);
+        Logbook_.ItemsTable(b, items, watchlist: w);
         Auth(b, a);
         b.Append("<h2>Needs attention</h2>");
         FindingsTables(b, findings.Where(f => f.Rule.Severity != "low").ToList(), "Nothing at high or medium severity today.");
@@ -86,7 +86,7 @@ public static class ReportWriter
         ArgumentNullException.ThrowIfNull(w);
         ArgumentNullException.ThrowIfNull(integrity);
         var weekEnd = weekStart.AddDays(6);
-        var iso = $"{ISOWeek.GetYear(weekStart.ToDateTime(TimeOnly.MinValue))}-W{ISOWeek.GetWeekOfYear(weekStart.ToDateTime(TimeOnly.MinValue)):00}";
+        var iso = ReportJobs.WeekLabel(weekStart);
         var findings = a.AllFindings.ToList();
         int high = findings.Count(f => f.Rule.Severity == "high"), med = findings.Count(f => f.Rule.Severity == "medium"),
             low = findings.Count(f => f.Rule.Severity == "low");
@@ -100,7 +100,7 @@ public static class ReportWriter
         var logbook = Logbook_.Fill(extras.Logbook, weekStart, iso, a, integrity, findings, $"weekly_{iso}", version);
         Logbook_.Box(b, logbook);
         var items = Logbook_.Items(findings);
-        Logbook_.ItemsTable(b, items);
+        Logbook_.ItemsTable(b, items, watchlist: w);
 
         b.Append("<h2>Summary</h2>");
         IntegrityBox(b, integrity.Sum(i => i.Batches), integrity.Sum(i => i.Rows), problems,
@@ -227,6 +227,7 @@ public static class ReportWriter
     {
         long winOk = a.EventIds.Where(kv => kv.Key.EventId == 4624).Sum(kv => kv.Value);
         long winFail = a.EventIds.Where(kv => kv.Key.EventId == 4625).Sum(kv => kv.Value);
+        long dcFail = a.Rules.GetValueOrDefault("win-dc-auth-failures")?.Total ?? 0;
         long lxOk = a.Rules.GetValueOrDefault("rhel-login-after-hours")?.Total ?? 0;
         long lxFail = a.Rules.GetValueOrDefault("rhel-ssh-failures")?.Total ?? 0;
         long netFail = a.Rules.GetValueOrDefault("net-login-failed")?.Total ?? 0;
@@ -235,6 +236,10 @@ public static class ReportWriter
         foreach (var (p, ok, fail) in new[] { ("Windows (4624 / 4625)", winOk, winFail), ("RHEL (ssh, PAM)", lxOk, lxFail), ("Network devices", netOk, netFail) })
         {
             b.Append(Inv, $"<tr><td>{p}</td><td class=\"n\">{N(ok)}</td><td class=\"n\">{N(fail)}</td><td class=\"n\">{(ok + fail == 0 ? "" : (fail / (double)(ok + fail)).ToString("P1", Inv))}</td></tr>");
+        }
+        if (dcFail > 0)
+        {
+            b.Append(Inv, $"<tr><td>Windows domain logons, at the domain controller (4771 / 4776 / 4768)</td><td class=\"n\"></td><td class=\"n\">{N(dcFail)}</td><td class=\"n\"></td></tr>");
         }
         b.Append("</table>");
         var failed = FailedHits(a).ToList();

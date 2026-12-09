@@ -25,7 +25,7 @@ public static class Upgrade
     private static readonly HashSet<string> ShippedWatchlists = new(StringComparer.OrdinalIgnoreCase)
     {
         "1ea8cf5480fdd37a8fbc2c7d79c7f2456733f5afb355d7019ac2b2568e67a1b2",   // 0.4.0, 0.5.0
-        "6332b4ad2ac215b1de7f8d1561fc7f424bc0766eceb291748d16fed78e185bf4",   // 0.6.0
+        "6332b4ad2ac215b1de7f8d1561fc7f424bc0766eceb291748d16fed78e185bf4",   // 0.6.0 to 0.13.0
     };
 
     /// <summary>Schema files the upgrade applies; 003 (backups) is applied by "backup setup".</summary>
