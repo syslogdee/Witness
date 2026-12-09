@@ -1,27 +1,28 @@
 # Witness: installing beside the production server
 
-Release 0.8.0. The new server runs on the SAME machine as the current
+Release 0.9.0. The new server runs on the SAME machine as the current
 (production) syslog server until cutover, on its own ports, so the two never
 compete: the current server keeps UDP 514; the new one uses UDP 5514 and
 TCP 5468. Everything is one program, `SyslogServer.exe`, plus PostgreSQL.
 
 ## Upgrading (the production server today): one command
 
-0.8.0 brings everything since 0.3.1: the web console (live messages, search, rules,
+0.9.0 brings everything since 0.3.1: the web console (an overview page, alerts
+with desktop notifications, reports with sign-off, search, live messages, rules,
 users, system log, over https), real-time alerts (e-mail within seconds, and
 Witness Notifier on the desktop), daily reports and the weekly audit packet (with a
 copy-ready logbook entry and one logbook line per incident), failed-login bursts,
 lockouts and correlations, review sign-off, backups with a weekly restore test,
 health alerts, host names, and per-host daily log files. Collection is unchanged.
 
-1. Right-click `witness_0.8.0.zip`, Extract All, and type `C:\` as the
-   destination. That gives `C:\witness_0.8.0\SyslogServer.exe`.
+1. Right-click `witness_0.9.0.zip`, Extract All, and type `C:\` as the
+   destination. That gives `C:\witness_0.9.0\SyslogServer.exe`.
 2. PowerShell **as administrator**:
 
-       cd C:\witness_0.8.0
+       cd C:\witness_0.9.0
        .\SyslogServer.exe upgrade
 
-   (Afterwards `C:\witness_0.8.0` can be deleted; the program runs from `C:\SyslogV2`.)
+   (Afterwards `C:\witness_0.9.0` can be deleted; the program runs from `C:\SyslogV2`.)
 
 It does every step and prints one line per step:
 - finds the installed Witness (from the service), checks the new settings;
@@ -89,9 +90,26 @@ from `D:\SyslogV2` to the PC, double-click it, Install Certificate, Local
 Machine, "Trusted Root Certification Authorities" (or give the console a
 certificate from your own CA in `Api:CertificateThumbprint`).
 
-In the console: **Live** (new messages as they arrive, filters, and search, which
-finds words and the beginnings of words, so "4625" finds event 4625 but not
-record number 94625), **Rules** (routing rules, and Import Kiwi backup),
+In the console:
+- **Overview** (opens first): health, messages in the last 5 minutes and hour,
+  senders (silent ones first), open alerts, the last backup and restore test,
+  the last reports and how many weekly packets wait for sign-off, and the
+  cutover count (matching days in a row, out of 30). It refreshes every minute.
+- **Alerts**: open and past alerts, with what happened, an example message and
+  the NIST controls. Operators and admins acknowledge one or several, with a
+  note; the acknowledgement is in the audit log. "Turn on desktop notifications"
+  makes the browser show new alerts while the console is open in a tab (the
+  console checks every 20 seconds). The Alerts tab shows the open count.
+- **Reports**: the weekly packets and daily reports. The report opens on the
+  page; the CSV files download. Operators and admins sign off a weekly packet
+  here, with a note: the same record as `review sign`, under their console name.
+- **Search**: words, hostname, sender address, event ID, severity, and a time
+  range. Words match whole words and the beginnings of words, so "4625" finds
+  event 4625 but not record number 94625. "Load older" pages back; "Export CSV"
+  saves what is loaded; a message's "Show what this sender sent around it"
+  lists the 20 messages before and after from the same address.
+- **Live**: new messages as they arrive, with filters.
+- **Rules** (routing rules, and Import Kiwi backup),
 **System log** (sign-ins, rule and user changes), **Users** (Admin, Operator,
 Viewer accounts), **Settings**. Plain http is refused except on the server
 itself (127.0.0.1); five wrong passwords lock an account for a while.
@@ -148,8 +166,9 @@ The weekly packet (Monday 06:30, e-mailed and saved in
   followed. Also in `logbook_items_<week>.csv`. The daily report has the same
   table for its day.
 
-After the review, record it (this is the AU-6 record, in the tamper-evident
-audit log):
+After the review, sign it off in the console (Reports, "Sign off this week"), or
+on the server (either way it is the AU-6 record, in the tamper-evident audit
+log):
 
     .\SyslogServer.exe review sign --by "Your Name"
 
@@ -216,8 +235,8 @@ and in `pg_hba.conf` keep only the `127.0.0.1/32` and `::1/128` lines
 (This section is for a first installation only. To upgrade an installed Witness,
 do not copy files: use the upgrade command at the top of this file.)
 
-Unzip `witness_0.8.0.zip` anywhere. It contains one folder,
-`witness_0.8.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
+Unzip `witness_0.9.0.zip` anywhere. It contains one folder,
+`witness_0.9.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
 so that you have `C:\SyslogV2\SyslogServer.exe` (not one folder deeper).
 
 Upgrading from 0.3.0: copy the new files over the old ones, but keep your

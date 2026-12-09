@@ -90,7 +90,8 @@ public sealed class MessageReader(string connectionString) : IMessageReader
         var keyset = "";
         if (beforeReceived is not null && beforeId is not null)
         {
-            keyset = (where.Length == 0 ? "WHERE " : "AND ") + "(received_at, id) < (@brt, @bid)";
+            keyset = (where.Length == 0 ? "WHERE " : "AND ") +
+                "(received_at, id) < ((SELECT b.received_at FROM syslog.messages b WHERE b.id = @bid AND b.received_at BETWEEN @brt - interval '1 second' AND @brt + interval '1 second' LIMIT 1), @bid)";
             cmd.Parameters.AddWithValue("brt", beforeReceived.Value.UtcDateTime);
             cmd.Parameters.AddWithValue("bid", beforeId.Value);
         }
@@ -129,6 +130,117 @@ public sealed class MessageReader(string connectionString) : IMessageReader
                 r.IsDBNull(6) ? null : r.GetString(6),
                 r.IsDBNull(7) ? null : r.GetInt32(7),
                 r.IsDBNull(8) ? null : r.GetString(8)));
+        }
+        return rows;
+    }
+
+    /// <summary>
+    /// Search: the filters of <see cref="QueryAsync"/> plus a time range and a sender address,
+    /// newest first, keyset-paged on (received_at, id). The time range keeps the scan to the
+    /// partitions it covers.
+    /// </summary>
+    public async Task<IReadOnlyList<MessageDto>> SearchAsync(
+        string? hostname, string? sourceIp, short? minSeverity, int? eventId, string? text,
+        DateTimeOffset? since, DateTimeOffset? until, int limit, long? beforeId, DateTimeOffset? beforeReceived, CancellationToken ct)
+    {
+        limit = Math.Clamp(limit, 1, 5000);
+        var where = BuildFilter(hostname, minSeverity, eventId, text);
+        var extra = new List<string>();
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        if (!string.IsNullOrWhiteSpace(sourceIp) && System.Net.IPAddress.TryParse(sourceIp.Trim(), out var ip))
+        {
+            extra.Add("source_ip = @sip");
+            cmd.Parameters.AddWithValue("sip", ip);
+        }
+        if (since is not null)
+        {
+            extra.Add("received_at >= @since");
+            cmd.Parameters.AddWithValue("since", since.Value.UtcDateTime);
+        }
+        if (until is not null)
+        {
+            extra.Add("received_at < @until");
+            cmd.Parameters.AddWithValue("until", until.Value.UtcDateTime);
+        }
+        if (beforeReceived is not null && beforeId is not null)
+        {
+            // The console only has the time to the millisecond; the database keeps microseconds, so the
+            // exact time of the boundary row is looked up by its id (near the given time, so one partition).
+            extra.Add("(received_at, id) < ((SELECT b.received_at FROM syslog.messages b WHERE b.id = @bid AND b.received_at BETWEEN @brt - interval '1 second' AND @brt + interval '1 second' LIMIT 1), @bid)");
+            cmd.Parameters.AddWithValue("brt", beforeReceived.Value.UtcDateTime);
+            cmd.Parameters.AddWithValue("bid", beforeId.Value);
+        }
+        if (extra.Count > 0)
+        {
+            where = (where.Length == 0 ? "WHERE " : where + " AND ") + string.Join(" AND ", extra);
+        }
+        cmd.CommandText = $"""
+            SELECT id, received_at, host(source_ip) AS source_ip, hostname, facility, severity,
+                   app_name, event_id, message
+              FROM syslog.messages
+              {where}
+             ORDER BY received_at DESC, id DESC
+             LIMIT @limit
+            """;
+        if (!string.IsNullOrWhiteSpace(hostname)) cmd.Parameters.AddWithValue("hostname", hostname);
+        if (minSeverity is not null) cmd.Parameters.AddWithValue("minseverity", minSeverity.Value);
+        if (eventId is not null) cmd.Parameters.AddWithValue("eventid", eventId.Value);
+        if (!string.IsNullOrWhiteSpace(text))
+        {
+            cmd.Parameters.AddWithValue("textlike", "%" + LikeEscape(text) + "%");
+            if (HasWords(text))
+            {
+                cmd.Parameters.AddWithValue("textq", text);
+            }
+        }
+        cmd.Parameters.AddWithValue("limit", limit);
+        cmd.CommandTimeout = 60;
+        var rows = new List<MessageDto>(Math.Min(limit, 1000));
+        await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await r.ReadAsync(ct).ConfigureAwait(false))
+        {
+            rows.Add(ReadDto(r));
+        }
+        return rows;
+    }
+
+    /// <summary>What one sender sent just before and after a message (same address), oldest first.</summary>
+    public async Task<IReadOnlyList<MessageDto>> AroundAsync(long id, DateTimeOffset receivedAt, string sourceIp, int each, CancellationToken ct)
+    {
+        each = Math.Clamp(each, 1, 200);
+        if (!System.Net.IPAddress.TryParse(sourceIp, out var ip))
+        {
+            return [];
+        }
+        await using var conn = new NpgsqlConnection(connectionString);
+        await conn.OpenAsync(ct).ConfigureAwait(false);
+        await using var cmd = conn.CreateCommand();
+        // The exact time of the message is looked up by its id: the console has it only to the millisecond.
+        cmd.CommandText = """
+            WITH t AS (SELECT received_at AS at FROM syslog.messages
+                        WHERE id = @id AND received_at BETWEEN @at - interval '1 second' AND @at + interval '1 second' LIMIT 1)
+            (SELECT id, received_at, host(source_ip), hostname, facility, severity, app_name, event_id, message
+               FROM syslog.messages, t
+              WHERE source_ip = @ip AND received_at <= t.at AND received_at > t.at - interval '1 day' AND (received_at, id) <= (t.at, @id)
+              ORDER BY received_at DESC, id DESC LIMIT @n + 1)
+            UNION ALL
+            (SELECT id, received_at, host(source_ip), hostname, facility, severity, app_name, event_id, message
+               FROM syslog.messages, t
+              WHERE source_ip = @ip AND received_at >= t.at AND received_at < t.at + interval '1 day' AND (received_at, id) > (t.at, @id)
+              ORDER BY received_at, id LIMIT @n)
+            ORDER BY 2, 1
+            """;
+        cmd.Parameters.AddWithValue("ip", ip);
+        cmd.Parameters.AddWithValue("at", receivedAt.UtcDateTime);
+        cmd.Parameters.AddWithValue("id", id);
+        cmd.Parameters.AddWithValue("n", each);
+        var rows = new List<MessageDto>();
+        await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+        while (await r.ReadAsync(ct).ConfigureAwait(false))
+        {
+            rows.Add(ReadDto(r));
         }
         return rows;
     }

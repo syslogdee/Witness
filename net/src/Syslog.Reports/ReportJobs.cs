@@ -246,7 +246,11 @@ public sealed partial class ReportJobs(string connectionString, ReportSettings s
     /// Records that a weekly packet was reviewed: a row in report_reviews and an entry in the
     /// tamper-evident audit log naming the reviewer and the packet's SHA-256.
     /// </summary>
-    public async Task<string> SignAsync(DateOnly weekStart, string by, string note, CancellationToken ct)
+    public Task<string> SignAsync(DateOnly weekStart, string by, string note, CancellationToken ct) =>
+        SignAsync(connectionString, weekStart, by, note, ct);
+
+    /// <summary>The same, for callers without a ReportJobs (the web console).</summary>
+    public static async Task<string> SignAsync(string connectionString, DateOnly weekStart, string by, string note, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(by);
         await using var c = new NpgsqlConnection(connectionString);

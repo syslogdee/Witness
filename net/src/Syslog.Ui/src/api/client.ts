@@ -96,3 +96,27 @@ export function subscribeMessages(onMessage: (m: Message) => void): () => void {
     void client.dispose();
   };
 }
+
+/** Operators and admins can acknowledge alerts and sign off weekly packets (the server checks too). */
+export function canAct(): boolean {
+  return tokenRole === "Admin" || tokenRole === "Operator";
+}
+
+/** Fetch a report file with the bearer token (files are not public). */
+export async function fetchFile(path: string): Promise<Blob> {
+  const res = await fetch(path, { headers: token ? { authorization: `Bearer ${token}` } : {} });
+  if (!res.ok) throw new ApiError(res.status === 404 ? "That file is no longer in the reports folder" : `Download failed (${res.status})`);
+  return res.blob();
+}
+
+/** Save a blob as a file in the browser's downloads. */
+export function saveBlob(blob: Blob, name: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}

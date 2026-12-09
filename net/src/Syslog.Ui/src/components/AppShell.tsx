@@ -1,8 +1,13 @@
 import type { Screen } from "../App";
 import { setToken } from "../api/client";
+import { useAlerts } from "../state/AlertWatch";
 
 const TABS: { id: Screen; label: string; adminOnly?: boolean }[] = [
+  { id: "overview", label: "Overview" },
   { id: "live", label: "Live" },
+  { id: "search", label: "Search" },
+  { id: "alerts", label: "Alerts" },
+  { id: "reports", label: "Reports" },
   { id: "rules", label: "Rules" },
   { id: "system", label: "System log" },
   { id: "users", label: "Users", adminOnly: true },
@@ -22,6 +27,8 @@ export function AppShell({
   onLogout: () => void;
   children: React.ReactNode;
 }) {
+  const { open } = useAlerts();
+  const high = open.some((a) => a.severity === "high");
   return (
     <div className="h-full flex flex-col">
       <header className="h-12 shrink-0 flex items-center gap-4 px-4 border-b border-edge bg-panel">
@@ -37,6 +44,11 @@ export function AppShell({
               onClick={() => onNavigate(t.id)}
             >
               {t.label}
+              {t.id === "alerts" && open.length > 0 && (
+                <span className={`ml-1.5 min-w-[18px] h-[18px] px-1 rounded-full text-[10px] font-semibold inline-flex items-center justify-center ${high ? "bg-danger text-white" : "bg-warn text-black"}`}>
+                  {open.length > 99 ? "99+" : open.length}
+                </span>
+              )}
             </button>
           ))}
         </nav>

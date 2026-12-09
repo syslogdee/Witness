@@ -38,9 +38,11 @@ public static class ApiHost
     }
 
     public static WebApplication Build(string[] args, ApiOptions options, string connectionString, string routesPath,
-                                       string? dataDirectory = null, System.Security.Cryptography.X509Certificates.X509Certificate2? certificate = null)
+                                       string? dataDirectory = null, System.Security.Cryptography.X509Certificates.X509Certificate2? certificate = null,
+                                       ApiContext? context = null)
     {
         var dataDir = dataDirectory ?? AppContext.BaseDirectory;
+        var ctx = context ?? ApiContext.Default(dataDir);
         string InData(string file) => System.IO.Path.IsPathRooted(file) ? file : System.IO.Path.Combine(dataDir, file);
         var builder = WebApplication.CreateBuilder(args);
         builder.WebHost.UseUrls(CheckUrls(options, certificate is not null));
@@ -53,6 +55,8 @@ public static class ApiHost
         var users = new UserStore(InData(options.UsersFile));
         var throttle = new LoginThrottle(options.Login, dataDir);
         builder.Services.AddSingleton(options);
+        builder.Services.AddSingleton(ctx);
+        builder.Services.AddSingleton(new ApiConnection(connectionString));
         builder.Services.AddSingleton(tokens);
         builder.Services.AddSingleton(users);
         builder.Services.AddSingleton(throttle);
@@ -61,7 +65,7 @@ public static class ApiHost
         builder.Services.AddSingleton<IMessageReader>(reader);
         builder.Services.AddSingleton(new PgRouteStore(connectionString));
         builder.Services.AddSingleton<ISystemEventReader>(new SystemEventReader(connectionString));
-builder.Services.AddSingleton(new SystemEventWriter(connectionString));
+        builder.Services.AddSingleton(new SystemEventWriter(connectionString));
         builder.Services.AddHttpContextAccessor();
 
         builder.Services
@@ -88,7 +92,7 @@ builder.Services.AddSingleton(new SystemEventWriter(connectionString));
             });
         builder.Services.AddAuthorization(o =>
         {
-            foreach (var scope in new[] { Scopes.MessagesRead, Scopes.RulesRead, Scopes.RulesWrite, Scopes.UsersRead, Scopes.UsersWrite })
+            foreach (var scope in new[] { Scopes.MessagesRead, Scopes.RulesRead, Scopes.RulesWrite, Scopes.UsersRead, Scopes.UsersWrite, Scopes.AlertsWrite, Scopes.ReportsSign })
             {
                 o.AddPolicy(scope, p => p.RequireAuthenticatedUser()
                     .RequireClaim(TokenService.ScopeClaim, scope));
@@ -99,7 +103,9 @@ builder.Services.AddSingleton(new SystemEventWriter(connectionString));
         builder.Services
             .AddGraphQLServer()
             .AddQueryType<Query>()
+            .AddTypeExtension<ConsoleQueries>()
             .AddMutationType<Mutation>()
+            .AddTypeExtension<ConsoleMutations>()
             .AddSubscriptionType<Subscription>()
             .AddInMemorySubscriptions()
             .ModifyRequestOptions(o =>
@@ -132,6 +138,7 @@ builder.Services.AddSingleton(new SystemEventWriter(connectionString));
         MapTokenEndpoint(app, options, tokens, users, throttle, app.Services.GetRequiredService<SystemEventWriter>());
 
         app.MapGraphQL("/graphql").RequireAuthorization();
+        ReportFiles.Map(app, ctx);
         app.MapGet("/healthz", () => Results.Ok(new { status = "ok", utc = DateTimeOffset.UtcNow }));
 
         // The web console: the built pages, and index.html for every other path (its own routing).

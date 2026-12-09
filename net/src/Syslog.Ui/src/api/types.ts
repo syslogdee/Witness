@@ -39,3 +39,39 @@ export const FACTORY_LABELS = [
   "local2", "local3", "local4", "local5", "local6", "local7",
 ];
 export const ROLES: User["role"][] = ["Viewer", "Operator", "Admin"];
+
+export interface Alert {
+  id: number; raisedAt: string; ruleId: string; title: string; severity: string;
+  host: string | null; account: string | null; source: string | null;
+  firstAt: string; lastAt: string; count: number; detail: string; example: string | null; nist: string;
+  acknowledgedAt: string | null; acknowledgedBy: string | null; ackNote: string | null;
+}
+export const ALERT_FIELDS = "id raisedAt ruleId title severity host account source firstAt lastAt count detail example nist acknowledgedAt acknowledgedBy ackNote";
+
+export interface Sender { address: string; hostname: string | null; lastSeen: string; lastHour: number; last24h: number; }
+export interface Run { kind: string; name: string; startedAt: string; finishedAt: string | null; status: string; error: string | null; }
+export interface ReportBrief { job: string; periodStart: string; status: string; finishedAt: string | null; }
+export interface Overview {
+  machine: string; at: string;
+  health: { checkedAt: string | null; healthy: boolean; problems: string[]; known: boolean };
+  messagesLast5Min: number; messagesLastHour: number; messagesLast24h: number;
+  senders: Sender[]; silentSenders: number; openAlerts: number; openHighAlerts: number; recentAlerts: Alert[];
+  lastBackup: Run | null; lastRestoreTest: Run | null; lastDaily: ReportBrief | null; lastWeekly: ReportBrief | null;
+  unsignedWeekly: number; cutover: { matchingDays: number; needed: number; lastDay: string | null; lastVerdict: string | null } | null;
+}
+export interface Report {
+  job: string; periodStart: string; periodEnd: string; status: string; finishedAt: string | null; sha256: string | null;
+  emailed: boolean; error: string | null; summary: string | null; files: { name: string; bytes: number }[];
+  review: { reviewedAt: string; reviewedBy: string; note: string } | null;
+}
+
+/** "3 min ago", "5 h ago", "2 d ago". */
+export function ago(iso: string | null | undefined): string {
+  if (!iso) return "never";
+  const s = Math.max(0, (Date.now() - new Date(iso).getTime()) / 1000);
+  if (s < 90) return "just now";
+  if (s < 5400) return `${Math.round(s / 60)} min ago`;
+  if (s < 172800) return `${Math.round(s / 3600)} h ago`;
+  return `${Math.round(s / 86400)} d ago`;
+}
+export const MESSAGE_FIELDS = "id receivedAt sourceIp hostname facility severity appName eventId message";
