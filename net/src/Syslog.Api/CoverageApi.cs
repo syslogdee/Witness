@@ -53,7 +53,7 @@ public sealed class CoverageQueries
         Watchlist w;
         try
         {
-            w = Watchlist.Load(ctx.WatchlistFile);
+            w = Watchlist.Load(ctx.WatchlistFile, ctx.WatchlistSiteFile ?? Watchlist.SiteFile);
         }
         catch (Exception e) when (e is InvalidDataException or IOException)
         {

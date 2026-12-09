@@ -15,10 +15,17 @@ public sealed record ApiContext(string DataDirectory, string HealthFile, string 
 {
     public string WatchlistFile { get; init; } = Path.Combine(AppContext.BaseDirectory, "watchlist.json");
     public Syslog.Reports.HostSettings Hosts { get; init; } = new();
+    /// <summary>The report and e-mail settings the service is using. The same objects, so a change made here takes effect at once.</summary>
+    public Syslog.Reports.ReportSettings Reports { get; init; } = new();
+    public Syslog.Reports.EmailSettings Email { get; init; } = new();
+    /// <summary>The day of the weekly audit and the time its packet is made.</summary>
+    public string WeeklyDay => Reports.WeeklyDay;
+    public string WeeklyAt => Reports.WeeklyAt;
+    /// <summary>Where the report schedule and recipients set from the console are kept.</summary>
+    public string SiteSettingsPath { get; init; } = Path.Combine(DataDirectory, "site-settings.json");
+    /// <summary>Where the watchlist choices set from the console are kept. Null: the console cannot change the watchlist.</summary>
+    public string? WatchlistSiteFile { get; init; }
     /// <summary>Where sender names set from the console are kept.</summary>
-    /// <summary>The day of the weekly audit and the time its packet is made (Reports:WeeklyDay, Reports:WeeklyAt).</summary>
-    public string WeeklyDay { get; init; } = "Mon";
-    public string WeeklyAt { get; init; } = "06:30";
     public string AliasFile { get; init; } = Path.Combine(DataDirectory, "host-aliases.json");
     public string Version { get; init; } = typeof(ApiContext).Assembly.GetName().Version?.ToString(3) ?? "";
     public string SettingsFile { get; init; } = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
@@ -54,6 +61,9 @@ public sealed class ConsoleQueries
 {
     private static readonly SemaphoreSlim OverviewGate = new(1, 1);
     private static (DateTimeOffset At, OverviewDto? Value) _cached;
+
+    /// <summary>Makes the next Overview count afresh (after a change it shows, such as the audit day).</summary>
+    internal static void ForgetOverview() => _cached = default;
 
     [Authorize(Scopes.MessagesRead)]
     public async Task<OverviewDto> Overview([Service] ApiContext ctx, [Service] ApiConnection db, CancellationToken ct)

@@ -93,7 +93,7 @@ public static class ApiHost
             });
         builder.Services.AddAuthorization(o =>
         {
-            foreach (var scope in new[] { Scopes.MessagesRead, Scopes.RulesRead, Scopes.RulesWrite, Scopes.UsersRead, Scopes.UsersWrite, Scopes.AlertsWrite, Scopes.ReportsSign, Scopes.SettingsRead, Scopes.HostsWrite })
+            foreach (var scope in Scopes.All)
             {
                 o.AddPolicy(scope, p => p.RequireAuthenticatedUser()
                     .RequireClaim(TokenService.ScopeClaim, scope));
@@ -108,10 +108,12 @@ public static class ApiHost
             .AddTypeExtension<ConsoleQueries2>()
             .AddTypeExtension<ConsoleQueries3>()
             .AddTypeExtension<CoverageQueries>()
+            .AddTypeExtension<SiteQueries>()
             .AddMutationType<Mutation>()
             .AddTypeExtension<ConsoleMutations>()
             .AddTypeExtension<ConsoleMutations2>()
             .AddTypeExtension<ConsoleMutations3>()
+            .AddTypeExtension<SiteMutations>()
             .AddSubscriptionType<Subscription>()
             .AddInMemorySubscriptions()
             .ModifyRequestOptions(o =>

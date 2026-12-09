@@ -1,19 +1,24 @@
 import { useEffect, useMemo, useState } from "react";
-import { gql } from "../api/client";
+import { getRole, gql } from "../api/client";
 import { SEVERITY_LABELS } from "../api/types";
 import { StateSlot } from "../components/StateSlot";
 import { Nist, Term } from "../components/Tip";
-import { Pivot } from "../state/Ui";
+import { Pivot, useUi } from "../state/Ui";
 import { rowKeys, sevRank, SortTh, usePanelFocus, useSort } from "../components/Table";
 import { dt, loadFilters, saveFilters } from "../state/prefs";
 import { ALERT_SEV } from "./Alerts";
 import { CoveragePanel } from "./Coverage";
 
 interface Rule { id: string; platform: string; title: string; severity: string; flag: string; enabled: boolean; matches: string;
-  threshold: string | null; nist: string[]; sources: string[]; note: string | null; }
-interface Corr { id: string; title: string; kind: string; severity: string; enabled: boolean; pattern: string; nist: string[]; note: string | null; }
+  threshold: string | null; nist: string[]; sources: string[]; note: string | null;
+  thresholdCount: number | null; thresholdWindowMinutes: number | null; changedHere: boolean; }
+interface Corr { id: string; title: string; kind: string; severity: string; enabled: boolean; pattern: string; nist: string[]; note: string | null;
+  withinMinutes: number; changedHere: boolean; }
 interface WL { path: string; sha256: string | null; modified: string | null; problem: string | null; businessHours: string;
-  ignoreAccounts: string[]; serviceAccounts: string[]; privilegedAccounts: string[]; rules: Rule[]; correlations: Corr[]; }
+  ignoreAccounts: string[]; serviceAccounts: string[]; privilegedAccounts: string[]; rules: Rule[]; correlations: Corr[];
+  businessStart: string; businessEnd: string; businessDays: string[]; criticalHosts: string[]; editable: boolean; siteChangedHere: boolean; }
+const DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const message = (e: unknown) => (e instanceof Error ? e.message : "The change could not be saved");
 interface Hit { ruleId: string; title: string; severity: string; flag: string; user: string | null; sourceIp: string | null; note: string | null; nist: string[]; }
 interface Tested { parsed: { hostname: string | null; severity: number | null; appName: string | null; eventId: number | null; message: string }; hits: Hit[]; }
 interface Tried { what: string; hours: number; scanned: number; matched: number; capped: boolean; problem: string | null;
@@ -33,13 +38,16 @@ export function Watchlist() {
   const [f, setF] = useState(saved);
   const [open, setOpen] = useState<string | null>(null);
   const [trial, setTrial] = useState<{ ruleId?: string; title: string } | null>(null);
+  const [editSite, setEditSite] = useState(false);
+  const ui = useUi();
 
   useEffect(() => saveFilters("watchlist", f), [f]);
   async function load() {
     try {
       const d = await gql<{ watchlist: WL }>(`{ watchlist { path sha256 modified problem businessHours ignoreAccounts serviceAccounts privilegedAccounts
-        rules { id platform title severity flag enabled matches threshold nist sources note }
-        correlations { id title kind severity enabled pattern nist note } } }`);
+        businessStart businessEnd businessDays criticalHosts editable siteChangedHere
+        rules { id platform title severity flag enabled matches threshold nist sources note thresholdCount thresholdWindowMinutes changedHere }
+        correlations { id title kind severity enabled pattern nist note withinMinutes changedHere } } }`);
       setW(d.watchlist);
       setError(null);
     } catch (e) {
@@ -47,6 +55,18 @@ export function Watchlist() {
     }
   }
   useEffect(() => { void load(); }, []);
+  // One place for every change: run it, say what happened, show the result.
+  async function change(query: string, variables: Record<string, unknown>, done: string) {
+    try {
+      await gql(query, variables);
+      ui.toast(done);
+      await load();
+      return true;
+    } catch (e) {
+      ui.toast(message(e));
+      return false;
+    }
+  }
 
   const rules = useMemo(() => {
     const t = f.text.trim().toLowerCase();
@@ -58,6 +78,12 @@ export function Watchlist() {
   const platforms = [...new Set((w?.rules ?? []).map((r) => r.platform))].sort();
 
   if (!w) return <StateSlot loading={!error} error={error} onRetry={() => void load()} />;
+  const canEdit = w.editable && !w.problem && getRole() === "Admin";
+  const edit: Edit | null = canEdit ? {
+    rule: (id, v, done) => change(`mutation($id:String!,$e:Boolean,$c:Int,$m:Int){ setWatchlistRule(id:$id, enabled:$e, count:$c, windowMinutes:$m) }`, { id, e: v.enabled ?? null, c: v.count ?? null, m: v.windowMinutes ?? null }, done),
+    correlation: (id, v, done) => change(`mutation($id:String!,$e:Boolean,$m:Int){ setWatchlistCorrelation(id:$id, enabled:$e, withinMinutes:$m) }`, { id, e: v.enabled ?? null, m: v.withinMinutes ?? null }, done),
+    reset: (id) => change(`mutation($id:String!){ resetWatchlistItem(id:$id) }`, { id }, "Put back to what watchlist.json says."),
+  } : null;
   return (
     <div className="h-full flex flex-col">
       <div className="shrink-0 border-b border-edge px-3 py-2 text-[12px] space-y-1">
@@ -73,10 +99,18 @@ export function Watchlist() {
           <button className="btn" onClick={() => void load()}>Reload</button>
         </div>
         {w.problem && <div className="text-danger">The watchlist file has a mistake. Live alerts keep using the last good version, and reports fail until it is fixed: {w.problem}</div>}
-        <div className="text-dim">
-          Business hours {w.businessHours}. Edit <span className="font-mono">watchlist.json</span> on the server to change rules; changes apply within a
-          minute and are recorded in the audit log.
+        <div className="text-dim flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span>Business hours {w.businessHours}.</span>
+          {canEdit ? (
+            <>
+              <button className="btn" onClick={() => setEditSite(!editSite)}>{editSite ? "Close" : "Change hours and account lists"}</button>
+              <span>Open a rule to switch it off or change its count. Changes apply within a minute and are recorded in the system log.</span>
+            </>
+          ) : (
+            <span>An administrator can change the hours, the account lists and each rule here; anything else is edited in <span className="font-mono">watchlist.json</span> on the server.</span>
+          )}
         </div>
+        {editSite && canEdit && <SiteEditor w={w} onSaved={async (v) => { if (await change(SITE_MUTATION, v, "Saved. It applies within a minute.")) setEditSite(false); }} />}
       </div>
 
       {tab === "rules" && (
@@ -109,7 +143,7 @@ export function Watchlist() {
               </thead>
               <tbody>
                 {sorted.map((r) => (
-                  <RuleRow key={r.id} r={r} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} onTry={() => setTrial({ ruleId: r.id, title: r.title })} />
+                  <RuleRow key={r.id} r={r} edit={edit} open={open === r.id} onToggle={() => setOpen(open === r.id ? null : r.id)} onTry={() => setTrial({ ruleId: r.id, title: r.title })} />
                 ))}
               </tbody>
             </table>
@@ -121,16 +155,24 @@ export function Watchlist() {
       {tab === "correlations" && (
         <div className="flex-1 overflow-auto p-3 space-y-2">
           {w.correlations.map((c) => (
-            <div key={c.id} className={`card p-3 text-[12px] ${c.enabled ? "" : "opacity-60"}`}>
+            <div key={c.id} className={`card p-3 text-[12px] ${c.enabled || edit ? "" : "opacity-60"}`}>
               <div className="flex items-center gap-2">
                 <span className={`sev ${ALERT_SEV[c.severity] ?? ALERT_SEV.low!}`}>{c.severity}</span>
                 <span className="font-semibold">{c.title}</span>
                 {!c.enabled && <span className="text-dim">(switched off)</span>}
+                {c.changedHere && <ChangedHere />}
                 <span className="flex-1" /><span className="font-mono text-dim">{c.id}</span>
               </div>
               <div className="mt-1 font-mono text-dim break-words">{c.pattern}</div>
               {c.note && <div className="mt-1">{c.note}</div>}
               <div className="mt-1 text-dim">NIST <Nist codes={c.nist} /></div>
+              {edit && (
+                <div className="mt-2 flex flex-wrap items-center gap-2">
+                  <button className="btn" onClick={() => void edit.correlation(c.id, { enabled: !c.enabled }, c.enabled ? "Switched off." : "Switched on.")}>{c.enabled ? "Switch off" : "Switch on"}</button>
+                  <Minutes label="within" value={c.withinMinutes} onSave={(m) => edit.correlation(c.id, { withinMinutes: m }, "Saved. It applies within a minute.")} />
+                  {c.changedHere && <button className="btn" onClick={() => void edit.reset(c.id)}>Put back</button>}
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -143,12 +185,112 @@ export function Watchlist() {
   );
 }
 
-function RuleRow({ r, open, onToggle, onTry }: { r: Rule; open: boolean; onToggle: () => void; onTry: () => void }) {
+interface Edit {
+  rule: (id: string, v: { enabled?: boolean; count?: number; windowMinutes?: number }, done: string) => Promise<boolean>;
+  correlation: (id: string, v: { enabled?: boolean; withinMinutes?: number }, done: string) => Promise<boolean>;
+  reset: (id: string) => Promise<boolean>;
+}
+const SITE_MUTATION = `mutation($s:String,$e:String,$d:[String!],$p:[String!],$v:[String!],$c:[String!],$i:[String!]){
+  setWatchlistSite(businessStart:$s, businessEnd:$e, businessDays:$d, privilegedAccounts:$p, serviceAccounts:$v, criticalHosts:$c, ignoreAccounts:$i) }`;
+const lines = (t: string) => t.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
+
+function ChangedHere() {
+  return <span className="text-accent" title="Changed in the console. watchlist.json on the server still has the original.">changed here</span>;
+}
+
+/** A number of minutes with its own Save, shown only once it differs. */
+function Minutes({ label, value, onSave }: { label: string; value: number; onSave: (m: number) => Promise<boolean> }) {
+  const [v, setV] = useState(String(value));
+  useEffect(() => setV(String(value)), [value]);
+  const n = Number(v);
+  const ok = Number.isInteger(n) && n >= 1 && n <= 1440;
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      <span className="text-dim">{label}</span>
+      <input className="input w-20" type="number" min={1} max={1440} value={v} onClick={(e) => e.stopPropagation()} onChange={(e) => setV(e.target.value)} aria-label={`${label} minutes`} />
+      <span className="text-dim">minutes</span>
+      {n !== value && <button className="btn btn-primary" disabled={!ok} onClick={(e) => { e.stopPropagation(); void onSave(n); }}>Save</button>}
+    </span>
+  );
+}
+
+/** Count and window of a threshold rule. */
+function ThresholdEditor({ r, edit }: { r: Rule; edit: Edit }) {
+  const [count, setCount] = useState(String(r.thresholdCount ?? ""));
+  const [mins, setMins] = useState(String(r.thresholdWindowMinutes ?? ""));
+  useEffect(() => { setCount(String(r.thresholdCount ?? "")); setMins(String(r.thresholdWindowMinutes ?? "")); }, [r.thresholdCount, r.thresholdWindowMinutes]);
+  const c = Number(count), m = Number(mins);
+  const ok = Number.isInteger(c) && c >= 1 && c <= 100000 && Number.isInteger(m) && m >= 1 && m <= 1440;
+  const dirty = c !== r.thresholdCount || m !== r.thresholdWindowMinutes;
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+      <span className="text-dim">Listed at</span>
+      <input className="input w-20" type="number" min={1} value={count} onChange={(e) => setCount(e.target.value)} aria-label="Count" />
+      <span className="text-dim">within</span>
+      <input className="input w-20" type="number" min={1} max={1440} value={mins} onChange={(e) => setMins(e.target.value)} aria-label="Window in minutes" />
+      <span className="text-dim">minutes</span>
+      {dirty && <button className="btn btn-primary" disabled={!ok} onClick={() => void edit.rule(r.id, { count: c, windowMinutes: m }, "Saved. It applies within a minute.")}>Save</button>}
+    </span>
+  );
+}
+
+/** Business hours and the account lists. */
+function SiteEditor({ w, onSaved }: { w: WL; onSaved: (v: Record<string, unknown>) => Promise<void> }) {
+  const [start, setStart] = useState(w.businessStart);
+  const [end, setEnd] = useState(w.businessEnd);
+  const [days, setDays] = useState(w.businessDays);
+  const [priv, setPriv] = useState(w.privilegedAccounts.join("\n"));
+  const [svc, setSvc] = useState(w.serviceAccounts.join("\n"));
+  const [crit, setCrit] = useState(w.criticalHosts.join("\n"));
+  const [ign, setIgn] = useState(w.ignoreAccounts.join("\n"));
+  const [busy, setBusy] = useState(false);
+  const problem = !start || !end ? "Give a start and an end." : start >= end ? "Business hours must start before they end." : days.length === 0 ? "Pick at least one day." : null;
+  const area = (label: string, help: string, value: string, set: (v: string) => void) => (
+    <label className="block">
+      <div className="text-ink">{label}</div>
+      <div className="text-dim mb-1">{help}</div>
+      <textarea className="input w-full h-24 font-mono" value={value} onChange={(e) => set(e.target.value)} placeholder="one per line" />
+    </label>
+  );
+  return (
+    <form className="card p-3 mt-1 space-y-3 max-w-6xl" onSubmit={(e) => {
+      e.preventDefault();
+      setBusy(true);
+      void onSaved({ s: start, e: end, d: days, p: lines(priv), v: lines(svc), c: lines(crit), i: lines(ign) }).finally(() => setBusy(false));
+    }}>
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-ink">Business hours</span>
+        <input className="input w-28" type="time" value={start} onChange={(e) => setStart(e.target.value)} aria-label="Business hours start" />
+        <span className="text-dim">to</span>
+        <input className="input w-28" type="time" value={end} onChange={(e) => setEnd(e.target.value)} aria-label="Business hours end" />
+        {DAYS.map((d) => (
+          <label key={d} className="flex items-center gap-1">
+            <input type="checkbox" checked={days.includes(d)} onChange={(e) => setDays(e.target.checked ? DAYS.filter((x) => x === d || days.includes(x)) : days.filter((x) => x !== d))} />{d}
+          </label>
+        ))}
+        <span className="text-dim">Logins outside these are the "outside business hours" findings.</span>
+      </div>
+      <div className="grid gap-3 lg:grid-cols-4">
+        {area("Privileged accounts", "Administrators. Their routine privileged activity is not flagged as unusual.", priv, setPriv)}
+        {area("Service accounts", "Left out of the after-hours and unusual-activity rules.", svc, setSvc)}
+        {area("Critical hosts", "Hosts you want called out in reports.", crit, setCrit)}
+        {area("Ignored accounts", "Built-in accounts left out of counting rules.", ign, setIgn)}
+      </div>
+      <div className="flex items-center gap-2">
+        <button className="btn btn-primary" type="submit" disabled={busy || problem !== null}>Save</button>
+        {problem ? <span className="text-danger">{problem}</span>
+          : <span className="text-dim">Kept on the server beside the other console settings. <span className="font-mono">watchlist.json</span> is not changed, so an upgrade keeps these choices.</span>}
+      </div>
+    </form>
+  );
+}
+
+function RuleRow({ r, edit, open, onToggle, onTry }: { r: Rule; edit: Edit | null; open: boolean; onToggle: () => void; onTry: () => void }) {
   return (
     <>
       <tr className={`border-t border-edge/60 hover:bg-panel2 cursor-pointer ${r.enabled ? "" : "opacity-50"}`} onClick={onToggle} aria-expanded={open} {...rowKeys(onToggle)}>
         <td className="px-3 py-1"><span className={`sev ${ALERT_SEV[r.severity] ?? ALERT_SEV.low!}`}>{r.severity}</span></td>
-        <td className="px-3 py-1">{r.title}{!r.enabled && <span className="text-dim"> (switched off)</span>}</td>
+        <td className="px-3 py-1">{r.title}{!r.enabled && <span className="text-dim"> (switched off)</span>}{r.changedHere && <> <ChangedHere /></>}</td>
         <td className="px-3 py-1 text-dim">{r.platform}</td>
         <td className="px-3 py-1 text-dim">{FLAG[r.flag] ?? r.flag}</td>
         <td className="px-3 py-1 font-mono text-dim truncate max-w-0">{r.nist.join(", ")}</td>
@@ -159,12 +301,15 @@ function RuleRow({ r, open, onToggle, onTry }: { r: Rule; open: boolean; onToggl
           <td colSpan={4} className="px-3 py-2 text-[12px] space-y-1">
             <div><span className="text-dim">Matches </span><span className="font-mono break-words">{r.matches}</span></div>
             {r.threshold && <div><span className="text-dim">Threshold </span>{r.threshold}</div>}
+            {edit && r.thresholdCount !== null && <div><ThresholdEditor r={r} edit={edit} /></div>}
             {r.note && <div><span className="text-dim">Note </span>{r.note}</div>}
             <div><span className="text-dim">NIST </span><Nist codes={r.nist} /></div>
             <div><span className="text-dim">Sources </span>{r.sources.join("; ")}</div>
             <div className="flex items-center gap-2 pt-1">
               <span className="font-mono text-dim">{r.id}</span>
               <span className="flex-1" />
+              {edit && r.changedHere && <button className="btn" onClick={(e) => { e.stopPropagation(); void edit.reset(r.id); }}>Put back</button>}
+              {edit && <button className="btn" onClick={(e) => { e.stopPropagation(); void edit.rule(r.id, { enabled: !r.enabled }, r.enabled ? "Switched off. It applies within a minute." : "Switched on. It applies within a minute."); }}>{r.enabled ? "Switch off" : "Switch on"}</button>}
               {r.flag !== "silence" && <button className="btn" onClick={(e) => { e.stopPropagation(); onTry(); }}>Try on stored messages</button>}
             </div>
           </td>

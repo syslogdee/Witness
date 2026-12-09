@@ -35,6 +35,8 @@ public sealed partial class ReportScheduler(Settings settings, ILogger<ReportSch
         {
             try
             {
+                // Choices made with "report audit-day" (another process) reach the running service here.
+                SiteSettingsFile.Apply(settings.Reports, settings.Email, settings.SiteSettingsFile);
                 foreach (var (job, first) in await jobs.DueAsync(DateTime.Now, stoppingToken).ConfigureAwait(false))
                 {
                     var r = await jobs.RunAsync(job, first, sendEmail: true, stoppingToken).ConfigureAwait(false);

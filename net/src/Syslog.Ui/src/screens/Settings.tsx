@@ -2,6 +2,7 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { getRole, gql, onSessionChange, refreshSession, sessionExpires, sessionUser } from "../api/client";
 import { dt, setPrefs, usePrefs, type Density, type Theme, type Zone } from "../state/prefs";
 import { SHORTCUTS } from "../components/Shortcuts";
+import { useUi } from "../state/Ui";
 
 interface ServiceInfo { version: string; machine: string; utcNow: string; }
 interface ServerSettings { version: string; machine: string; settingsFile: string; json: string; certificateExpires: string | null; certificateSubject: string | null; }
@@ -51,6 +52,7 @@ export function Settings() {
           <p className="text-dim">A session lasts an hour and can be extended for up to 12 hours after signing in (Api:TokenMinutes, Api:SessionHours).</p>
         </Card>
         <PasswordCard />
+        {admin && <ScheduleCard />}
         <Card title="Keyboard shortcuts">
           {SHORTCUTS.map(([k, v]) => <Row key={k} k={v} v={<kbd className="font-mono px-1.5 py-0.5 rounded border border-edge bg-bg">{k}</kbd>} />)}
         </Card>
@@ -70,7 +72,7 @@ export function Settings() {
         <div className="max-w-6xl mt-4">
           <div className="flex items-baseline gap-2 mb-2">
             <h2 className="font-semibold text-[13px]">Settings in effect</h2>
-            <span className="text-dim">Read-only: change them in appsettings.json on the server, then restart the Witness service. Passwords and secrets show only whether they are set.</span>
+            <span className="text-dim">Apart from "Reports and e-mail" above, these are read-only: change them in appsettings.json on the server, then restart the Witness service. Passwords and secrets show only whether they are set.</span>
           </div>
           {err && <div className="text-danger">{err}</div>}
           <div className="grid gap-3 lg:grid-cols-2">
@@ -85,6 +87,84 @@ export function Settings() {
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+interface Schedule { auditDay: string; weeklyAt: string; dailyAt: string; emailDaily: boolean; emailWeekly: boolean; recipients: string[]; emailEnabled: boolean; nextWeeklyAt: string; file: string; }
+const SCHEDULE = "auditDay weeklyAt dailyAt emailDaily emailWeekly recipients emailEnabled nextWeeklyAt file";
+const WEEK = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+
+/** When reports are made and who is e-mailed. Administrators only; takes effect at once. */
+function ScheduleCard() {
+  const ui = useUi();
+  const [s, setS] = useState<Schedule | null>(null);
+  const [f, setF] = useState({ auditDay: "Monday", weeklyAt: "06:30", dailyAt: "06:00", emailDaily: true, emailWeekly: true, recipients: "" });
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const show = (x: Schedule) => { setS(x); setF({ auditDay: x.auditDay, weeklyAt: x.weeklyAt, dailyAt: x.dailyAt, emailDaily: x.emailDaily, emailWeekly: x.emailWeekly, recipients: x.recipients.join("\n") }); };
+  useEffect(() => {
+    gql<{ schedule: Schedule }>(`{ schedule { ${SCHEDULE} } }`).then((d) => show(d.schedule)).catch((e: unknown) => setMsg({ ok: false, text: e instanceof Error ? e.message : "Could not load the schedule" }));
+  }, []);
+  if (!s) return <Card title="Reports and e-mail">{msg ? <span className="text-danger">{msg.text}</span> : <span className="text-dim">Loading…</span>}</Card>;
+  const to = f.recipients.split(/[\n,;]+/).map((x) => x.trim()).filter(Boolean);
+  const dirty = f.auditDay !== s.auditDay || f.weeklyAt !== s.weeklyAt || f.dailyAt !== s.dailyAt || f.emailDaily !== s.emailDaily || f.emailWeekly !== s.emailWeekly || to.join("\n") !== s.recipients.join("\n");
+  async function save() {
+    setBusy(true);
+    try {
+      const d = await gql<{ setSchedule: Schedule }>(`mutation($d:String,$w:String,$a:String,$ed:Boolean,$ew:Boolean,$r:[String!]){
+        setSchedule(auditDay:$d, weeklyAt:$w, dailyAt:$a, emailDaily:$ed, emailWeekly:$ew, recipients:$r){ ${SCHEDULE} } }`,
+        { d: f.auditDay, w: f.weeklyAt, a: f.dailyAt, ed: f.emailDaily, ew: f.emailWeekly, r: to });
+      const dayChanged = d.setSchedule.auditDay !== s!.auditDay;
+      show(d.setSchedule);
+      setMsg({ ok: true, text: dayChanged ? "Saved. A packet that bridges to the new audit day is made within a few minutes, so no day is missed." : "Saved. In effect now." });
+      ui.toast("Reports and e-mail settings saved.");
+    } catch (e) {
+      setMsg({ ok: false, text: e instanceof Error ? e.message : "Could not save" });
+    } finally {
+      setBusy(false);
+    }
+  }
+  const before = WEEK[(WEEK.indexOf(f.auditDay) + 6) % 7];
+  return (
+    <div className="card p-3 space-y-2 lg:col-span-2">
+      <div className="font-semibold text-[13px]">Reports and e-mail</div>
+      <form className="space-y-2" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+        <div className="grid gap-x-6 gap-y-2 sm:grid-cols-2">
+          <label className="flex items-center justify-between gap-4">
+            <span className="text-dim">Weekly audit day</span>
+            <select className="input w-40" value={f.auditDay} onChange={(e) => setF({ ...f, auditDay: e.target.value })}>{WEEK.map((d) => <option key={d}>{d}</option>)}</select>
+          </label>
+          <label className="flex items-center justify-between gap-4">
+            <span className="text-dim">Weekly packet made at</span>
+            <input className="input w-40" type="time" required value={f.weeklyAt} onChange={(e) => setF({ ...f, weeklyAt: e.target.value })} />
+          </label>
+          <label className="flex items-center justify-between gap-4">
+            <span className="text-dim">Daily report made at</span>
+            <input className="input w-40" type="time" required value={f.dailyAt} onChange={(e) => setF({ ...f, dailyAt: e.target.value })} />
+          </label>
+          <div className="flex items-center justify-between gap-4">
+            <span className="text-dim">E-mail them</span>
+            <span className="flex items-center gap-3">
+              <label className="flex items-center gap-1.5"><input type="checkbox" checked={f.emailDaily} onChange={(e) => setF({ ...f, emailDaily: e.target.checked })} /> daily</label>
+              <label className="flex items-center gap-1.5"><input type="checkbox" checked={f.emailWeekly} onChange={(e) => setF({ ...f, emailWeekly: e.target.checked })} /> weekly</label>
+            </span>
+          </div>
+        </div>
+        <label className="block">
+          <div className="text-dim mb-1">Recipients of reports and alert e-mails, one per line</div>
+          <textarea className="input w-full h-20 font-mono" value={f.recipients} onChange={(e) => setF({ ...f, recipients: e.target.value })} placeholder="name@example.com" />
+        </label>
+        <p className="text-dim">
+          The weekly packet covers {f.auditDay} to {before} and is ready on {f.auditDay} morning. Next one: {dt(s.nextWeeklyAt)}.
+          {!s.emailEnabled && " E-mail is switched off on the server (Email:Enabled in appsettings.json), so nothing is sent until that is turned on."}
+        </p>
+        <div className="flex items-center gap-2">
+          <button className="btn btn-primary" type="submit" disabled={busy || !dirty}>Save</button>
+          {msg ? <span className={msg.ok ? "text-ok" : "text-danger"}>{msg.text}</span>
+            : <span className="text-dim">Takes effect at once, no restart. Recorded in the system log.</span>}
+        </div>
+      </form>
     </div>
   );
 }

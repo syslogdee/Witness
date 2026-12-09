@@ -311,9 +311,9 @@ public static class Commands
     // ── reports ──────────────────────────────────────────────────────────
 
     /// <summary>
-    /// report audit-day [Mon..Sun]: shows the day of the weekly audit, or changes it (Reports:WeeklyDay in
-    /// appsettings.json) and restarts the service. The weekly packet is made that morning and covers the
-    /// seven days before it.
+    /// report audit-day [Mon..Sun]: shows the day of the weekly audit, or changes it. The choice is kept in
+    /// site-settings.json in the data folder (the same place the console keeps it) and the running service
+    /// picks it up within a minute. The weekly packet is made that morning and covers the seven days before it.
     /// </summary>
     private static int AuditDay(Settings s, ReportJobs jobs, string? day)
     {
@@ -345,60 +345,25 @@ public static class Commands
             return 2;
         }
         var audit = wanted[0];
-        var path = Path.Combine(AppContext.BaseDirectory, "appsettings.json");
         try
         {
-            var root = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!.AsObject();
-            var reports = root["Reports"] as System.Text.Json.Nodes.JsonObject ?? new System.Text.Json.Nodes.JsonObject();
-            root["Reports"] ??= reports;
-            reports["WeeklyDay"] = audit.ToString()[..3];
-            File.Copy(path, path + ".before-audit-day", overwrite: true);
-            File.WriteAllText(path, Syslog.Ops.SettingsMerge.Format(root));
+            SiteSettingsFile.Save(s.SiteSettingsFile, new ScheduleChoices { WeeklyDay = audit.ToString()[..3] });
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Text.Json.JsonException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
-            Console.WriteLine($"appsettings.json could not be changed: {e.Message}");
+            Console.WriteLine($"{s.SiteSettingsFile} could not be written: {e.Message}");
             Console.WriteLine("Run this in PowerShell opened as administrator.");
             return 1;
         }
-        Console.WriteLine($"Weekly audit day set to {audit} (Reports:WeeklyDay; the previous appsettings.json is kept beside it).");
+        Console.WriteLine($"Weekly audit day set to {audit}. The running service picks it up within a minute; no restart is needed.");
         Describe(audit);
         if (audit != jobs.AuditDay)
         {
             var bridge = ReportJobs.WeekStart(today, audit).AddDays(-7);
             Console.WriteLine($"  So that no day is missed, a packet for {bridge.ToString("ddd MMM d", inv)} to {bridge.AddDays(6).ToString("ddd MMM d", inv)} is made within a few minutes");
-            Console.WriteLine("  of the restart, unless earlier packets already cover those days. It overlaps the last packet by a few days.");
-        }
-        if (OperatingSystem.IsWindows())
-        {
-            RestartService();
-        }
-        else
-        {
-            Console.WriteLine("Restart Witness for it to take effect.");
+            Console.WriteLine("  unless earlier packets already cover those days. It overlaps the last packet by a few days.");
         }
         return 0;
-    }
-
-    [SupportedOSPlatform("windows")]
-    private static void RestartService()
-    {
-        try
-        {
-            using var svc = new System.ServiceProcess.ServiceController(ServiceName);
-            if (svc.Status == System.ServiceProcess.ServiceControllerStatus.Running)
-            {
-                svc.Stop();
-                svc.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Stopped, TimeSpan.FromSeconds(60));
-            }
-            svc.Start();
-            svc.WaitForStatus(System.ServiceProcess.ServiceControllerStatus.Running, TimeSpan.FromSeconds(60));
-            Console.WriteLine("Witness restarted.");
-        }
-        catch (Exception e) when (e is InvalidOperationException or System.ServiceProcess.TimeoutException or System.ComponentModel.Win32Exception)
-        {
-            Console.WriteLine($"Restart Witness yourself for it to take effect (as administrator): Restart-Service {ServiceName}   ({e.Message})");
-        }
     }
 
     /// <summary>report daily [YYYY-MM-DD] | report weekly [any day in the week] | report due [--no-email]</summary>

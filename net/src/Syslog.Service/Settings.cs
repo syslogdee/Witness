@@ -18,8 +18,18 @@ public sealed class Settings
         Listen.Hosts = Listen.Hosts.Length == 0 ? ["0.0.0.0", "::"] : Listen.Hosts.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         Tcp.Ports = Tcp.Ports.Length == 0 ? [1468, 601] : Tcp.Ports.Distinct().ToArray();
         Syslog.Reports.HostAliasFile.Apply(Hosts, HostAliasesFile);     // names set from the console
+        Syslog.Reports.SiteSettingsFile.Apply(Reports, Email, SiteSettingsFile);    // report schedule and recipients set from the console
+        Syslog.Reports.Watchlist.SiteFile = WatchlistSiteFile;          // business hours, rule choices set from the console
         return this;
     }
+
+    /// <summary>Report schedule and e-mail recipients set from the console (laid over Reports and Email).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string SiteSettingsFile => Path.Combine(DataDirectory, "site-settings.json");
+
+    /// <summary>Watchlist choices set from the console (laid over watchlist.json).</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string WatchlistSiteFile => Path.Combine(DataDirectory, "watchlist-site.json");
 
     /// <summary>Sender names set from the console (laid over Hosts:Aliases).</summary>
     [System.Text.Json.Serialization.JsonIgnore]

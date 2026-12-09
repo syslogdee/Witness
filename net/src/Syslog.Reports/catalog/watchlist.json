@@ -1,5 +1,5 @@
 {
-  "catalog_version": 4,
+  "catalog_version": 5,
   "about": "Watchlist for the weekly audit packet and alerts. Each rule names the NIST SP 800-53 Rev 5 controls it serves and where the event comes from. Edit freely: set enabled=false to switch a rule off, change thresholds, or add rules. Every change to this file is recorded in the audit log.",
   "flags_explained": {
     "always": "every occurrence is listed",
@@ -1565,7 +1565,7 @@
       "platform": "rhel",
       "title": "Account locked by faillock",
       "match": {
-        "text": "pam_faillock.*(Consecutive login failures|account temporarily locked)|faillock"
+        "text": "pam_faillock.*(Consecutive login failures|temporarily locked)|type=(RESP_ACCT_LOCK|ANOM_LOGIN_FAILURES)\\b"
       },
       "severity": "high",
       "flag": "always",
@@ -1576,7 +1576,8 @@
       "sources": [
         "DISA RHEL 8 STIG (auditd rules)"
       ],
-      "enabled": true
+      "enabled": true,
+      "note": "Only a real lockout: the pam_faillock line that says the account is temporarily locked, or the audit record of it. Messages that merely name pam_faillock (every successful login lists it among its PAM modules) are not lockouts."
     },
     {
       "id": "rhel-root-login",

@@ -1,13 +1,13 @@
 # Witness: installing beside the production server
 
-Release 0.15.0. The new server runs on the SAME machine as the current
+Release 0.16.0. The new server runs on the SAME machine as the current
 (production) syslog server until cutover, on its own ports, so the two never
 compete: the current server keeps UDP 514; the new one uses UDP 5514 and
 TCP 5468. Everything is one program, `SyslogServer.exe`, plus PostgreSQL.
 
 ## Upgrading (the production server today): one command
 
-0.15.0 brings everything since 0.3.1: the web console (an overview page, alerts
+0.16.0 brings everything since 0.3.1: the web console (an overview page, alerts
 with desktop notifications, reports with sign-off, search, senders, the
 watchlist with a rule tester, live messages, rules, users, settings, system log,
 over https), real-time alerts (e-mail within seconds, and
@@ -16,14 +16,14 @@ copy-ready logbook entry and one logbook line per incident), failed-login bursts
 lockouts and correlations, review sign-off, backups with a weekly restore test,
 health alerts, host names, and per-host daily log files. Collection is unchanged.
 
-1. Right-click `witness_0.15.0.zip`, Extract All, and type `C:\` as the
-   destination. That gives `C:\witness_0.15.0\SyslogServer.exe`.
+1. Right-click `witness_0.16.0.zip`, Extract All, and type `C:\` as the
+   destination. That gives `C:\witness_0.16.0\SyslogServer.exe`.
 2. PowerShell **as administrator**:
 
-       cd C:\witness_0.15.0
+       cd C:\witness_0.16.0
        .\SyslogServer.exe upgrade
 
-   (Afterwards `C:\witness_0.15.0` can be deleted; the program runs from `C:\SyslogV2`.)
+   (Afterwards `C:\witness_0.16.0` can be deleted; the program runs from `C:\SyslogV2`.)
 
 It does every step and prints one line per step:
 - finds the installed Witness (from the service), checks the new settings;
@@ -45,7 +45,37 @@ there and says why; nothing after that step is done.
 Within a few minutes of starting, Witness makes the daily reports it has data
 for (up to 14 days back) and last week's packet, and e-mails them.
 
-## What changed in the watchlist (0.15.0)
+## Settings an administrator can change in the console (0.16.0)
+
+- **Settings page, "Reports and e-mail"**: the weekly audit day, the times the
+  weekly packet and the daily report are made, whether each is e-mailed, and
+  the recipients. They take effect at once, with no restart. Changing the audit
+  day makes one bridging packet so no day is missed.
+- **Watchlist page**: "Change hours and account lists" for business hours and
+  the privileged, service, critical-host and ignored lists. Open a rule to
+  switch it off or on, or to change the count and window of a counting rule;
+  the same for a correlation. "Put back" returns a rule to what
+  `watchlist.json` says. Changes apply within a minute.
+- Only administrators see these controls, and every change is written to the
+  system log (category "config") with the values before and after. After
+  upgrading, sign out and in once so the session carries the new permission.
+- The choices are kept in `D:\SyslogV2\site-settings.json` and
+  `D:\SyslogV2\watchlist-site.json` and laid over `appsettings.json` and
+  `watchlist.json`, which the console never writes. So an upgrade can replace
+  `watchlist.json` and the site's choices carry over. A choice made in the
+  console wins over the same setting in the file.
+- Still changed on the server: ports, the database connection, the console
+  certificate, the mail server, backups and how long messages are kept.
+
+## What changed in the watchlist (0.16.0)
+
+- **"Account locked by faillock" fired without a lockout.** The rule matched any
+  message that mentioned faillock, and every successful login on RHEL 8 lists
+  `pam_faillock` among the PAM modules that approved it. It now fires only on
+  the `pam_faillock` line that says the account is temporarily locked, or on
+  the audit record of the lockout (`RESP_ACCT_LOCK`).
+
+Earlier, in 0.15.0:
 
 - **RHEL audit rules no longer fire when the audit rules are loaded.** At every
   boot auditd logs one record per rule, naming the rule's key. Those were being
@@ -286,17 +316,22 @@ with PASSED. `.\SyslogServer.exe backup list` shows the backups later.
 
 The weekly packet is made on the morning of the **weekly audit day** (06:30,
 e-mailed and saved in `D:\SyslogV2\reports\weekly`) and covers the seven days
-before it, so it is ready for the audit. The audit day is Monday unless changed:
+before it, so it is ready for the audit. The audit day is Monday unless
+changed: in the console, on the Settings page under "Reports and e-mail", or
 
     .\SyslogServer.exe report audit-day          shows it, and when the next packet is due
     .\SyslogServer.exe report audit-day Wed      changes it (as administrator)
+
+Either way the running service picks it up within a minute; no restart.
 
 With Wednesday, packets cover Wednesday to Tuesday. After a change, one packet
 is made straight away for the seven days before the last new audit day, so no
 day falls between the old packets and the new ones; it overlaps the last old
 packet by a few days. Packets on a day other than Monday carry the day in their
-name (`weekly_2026-W50-Wed.html`). The setting is `Reports:WeeklyDay`, with the
-time in `Reports:WeeklyAt`. The console shows the audit day on Reports and Overview.
+name (`weekly_2026-W50-Wed.html`). The choice is kept in
+`D:\SyslogV2\site-settings.json` and wins over `Reports:WeeklyDay` and
+`Reports:WeeklyAt` in `appsettings.json`. The console shows the audit day on
+Reports and Overview.
 
 The packet opens with:
 - **Logbook entry**: every field for the logbook, filled in, in the logbook's
@@ -381,8 +416,8 @@ and in `pg_hba.conf` keep only the `127.0.0.1/32` and `::1/128` lines
 (This section is for a first installation only. To upgrade an installed Witness,
 do not copy files: use the upgrade command at the top of this file.)
 
-Unzip `witness_0.15.0.zip` anywhere. It contains one folder,
-`witness_0.15.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
+Unzip `witness_0.16.0.zip` anywhere. It contains one folder,
+`witness_0.16.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
 so that you have `C:\SyslogV2\SyslogServer.exe` (not one folder deeper).
 
 Upgrading from 0.3.0: copy the new files over the old ones, but keep your

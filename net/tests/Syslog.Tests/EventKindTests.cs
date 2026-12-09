@@ -120,6 +120,21 @@ public sealed class EventKindTests
     }
 
     [Fact]
+    public void OnlyARealLockoutIsReportedAsFaillock()
+    {
+        const string h = "<86>Dec  9 10:00:00 rhel01 ";
+        // every successful login names pam_faillock among the modules that approved it
+        Assert.DoesNotContain("rhel-faillock", RulesFor(h + "audisp-syslog[900]: type=USER_ACCT msg=audit(1765292400.123:456): pid=2211 uid=0 auid=4294967295 msg='op=PAM:accounting grantors=pam_faillock,pam_unix,pam_localuser acct=\"bob\" exe=\"/usr/sbin/sshd\" hostname=10.0.0.5 addr=10.0.0.5 terminal=ssh res=success'"));
+        Assert.DoesNotContain("rhel-faillock", RulesFor(h + "audisp-syslog[900]: type=USER_AUTH msg=audit(1765292400.123:457): pid=2211 uid=0 msg='op=PAM:authentication grantors=pam_faillock,pam_unix acct=\"bob\" exe=\"/usr/sbin/sshd\" res=success'"));
+        Assert.DoesNotContain("rhel-faillock", RulesFor(h + "audisp-syslog[900]: type=PATH msg=audit(1765292400.123:458): item=0 name=\"/var/run/faillock/bob\" inode=1 nametype=NORMAL"));
+        Assert.DoesNotContain("rhel-faillock", RulesFor(h + "sshd[2211]: pam_faillock(sshd:auth): User unknown"));
+        Assert.DoesNotContain("rhel-faillock", RulesFor(h + "sudo[3100]:      bob : TTY=pts/0 ; PWD=/home/bob ; USER=root ; COMMAND=/usr/sbin/faillock --user carol --reset"));
+        // the real thing
+        Assert.Contains("rhel-faillock", RulesFor(h + "sshd[2211]: pam_faillock(sshd:auth): Consecutive login failures for user bob account temporarily locked"));
+        Assert.Contains("rhel-faillock", RulesFor(h + "audisp-syslog[900]: type=RESP_ACCT_LOCK msg=audit(1765292400.123:459): pid=2211 uid=0 msg='pam_faillock uid=1001 exe=\"/usr/sbin/sshd\" hostname=10.0.0.5 addr=10.0.0.5 terminal=ssh res=success'"));
+    }
+
+    [Fact]
     public void KeyedAuditEventsGoByTheirKeyExactNameFirst()
     {
         string K(string key) => EventKinds.Classify(new Shape("audit", null, null, "SYSCALL", key, null, null))?.Id ?? "none";

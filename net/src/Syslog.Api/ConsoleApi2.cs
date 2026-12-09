@@ -33,12 +33,33 @@ public sealed record SenderDetailDto(string Address, string Name, IReadOnlyList<
                                      IReadOnlyList<CountDto> Severities, IReadOnlyList<CountDto> Apps, IReadOnlyList<CountDto> EventIds);
 
 public sealed record WatchRuleDto(string Id, string Platform, string Title, string Severity, string Flag, bool Enabled, string Matches,
-                                  string? Threshold, IReadOnlyList<string> Nist, IReadOnlyList<string> Sources, string? Note);
+                                  string? Threshold, IReadOnlyList<string> Nist, IReadOnlyList<string> Sources, string? Note)
+{
+    /// <summary>The count and window of a threshold rule, for editing.</summary>
+    public int? ThresholdCount { get; init; }
+    public int? ThresholdWindowMinutes { get; init; }
+    /// <summary>True when the console changed this rule from what watchlist.json says.</summary>
+    public bool ChangedHere { get; init; }
+}
 public sealed record CorrelationDto(string Id, string Title, string Kind, string Severity, bool Enabled, string Pattern,
-                                    IReadOnlyList<string> Nist, string? Note);
+                                    IReadOnlyList<string> Nist, string? Note)
+{
+    public int WithinMinutes { get; init; }
+    public bool ChangedHere { get; init; }
+}
 public sealed record WatchlistDto(string Path, string? Sha256, DateTimeOffset? Modified, string? Problem, string BusinessHours,
                                   IReadOnlyList<string> IgnoreAccounts, IReadOnlyList<string> ServiceAccounts, IReadOnlyList<string> PrivilegedAccounts,
-                                  IReadOnlyList<WatchRuleDto> Rules, IReadOnlyList<CorrelationDto> Correlations);
+                                  IReadOnlyList<WatchRuleDto> Rules, IReadOnlyList<CorrelationDto> Correlations)
+{
+    public string BusinessStart { get; init; } = "";
+    public string BusinessEnd { get; init; } = "";
+    public IReadOnlyList<string> BusinessDays { get; init; } = [];
+    public IReadOnlyList<string> CriticalHosts { get; init; } = [];
+    /// <summary>True when the console can change the watchlist on this server.</summary>
+    public bool Editable { get; init; }
+    /// <summary>True when business hours or an account list was changed in the console.</summary>
+    public bool SiteChangedHere { get; init; }
+}
 public sealed record ParsedDto(string? Hostname, short? Severity, string? AppName, int? EventId, string Message);
 public sealed record RuleHitDto(string RuleId, string Title, string Severity, string Flag, string? User, string? SourceIp, string? Note, IReadOnlyList<string> Nist);
 public sealed record TestResultDto(ParsedDto Parsed, IReadOnlyList<RuleHitDto> Hits);
@@ -141,19 +162,39 @@ public sealed class ConsoleQueries2
         Reports.Watchlist w;
         try
         {
-            w = Reports.Watchlist.Load(path);
+            w = Reports.Watchlist.Load(path, ctx.WatchlistSiteFile ?? Reports.Watchlist.SiteFile);
         }
         catch (Exception e) when (e is InvalidDataException or IOException or ArgumentException)
         {
             return new WatchlistDto(path, null, modified, e.Message, "", [], [], [], [], []);
         }
         var bh = w.Site.BusinessHours;
+        var site = w.Choices.Site;
+        // "Modified" is the newer of the file and the choices made here.
+        if (ctx.WatchlistSiteFile is { } sf && File.Exists(sf) && File.GetLastWriteTimeUtc(sf) > modified.UtcDateTime)
+        {
+            modified = new DateTimeOffset(File.GetLastWriteTimeUtc(sf), TimeSpan.Zero);
+        }
         return new WatchlistDto(path, w.Sha256, modified, null, $"{bh.Start} to {bh.End}, {string.Join(" ", bh.Days)}",
             w.Site.IgnoreAccounts, w.Site.ServiceAccounts, w.Site.PrivilegedAccounts,
             w.Rules.Select(r => new WatchRuleDto(r.Id, r.Platform, r.Title, r.Severity, r.Flag, r.Enabled, Describe(r),
                 r.Threshold is { } t ? $"{t.Count} within {t.WindowMinutes} min" + (t.GroupBy.Length > 0 ? $", per {string.Join(" + ", t.GroupBy)}" : "") : null,
-                r.Nist, r.Sources, r.Note)).ToList(),
-            w.Correlations.Select(c => new CorrelationDto(c.Id, c.Title, c.Kind, c.Severity, c.Enabled, Describe(c), c.Nist, c.Note)).ToList());
+                r.Nist, r.Sources, r.Note)
+            {
+                ThresholdCount = r.Flag == "threshold" ? r.Threshold?.Count : null,
+                ThresholdWindowMinutes = r.Flag == "threshold" ? r.Threshold?.WindowMinutes : null,
+                ChangedHere = w.Choices.Rules.ContainsKey(r.Id),
+            }).ToList(),
+            w.Correlations.Select(c => new CorrelationDto(c.Id, c.Title, c.Kind, c.Severity, c.Enabled, Describe(c), c.Nist, c.Note)
+            {
+                WithinMinutes = c.WithinMinutes, ChangedHere = w.Choices.Correlations.ContainsKey(c.Id),
+            }).ToList())
+        {
+            BusinessStart = bh.Start, BusinessEnd = bh.End, BusinessDays = bh.Days, CriticalHosts = w.Site.CriticalHosts,
+            Editable = ctx.WatchlistSiteFile is not null,
+            SiteChangedHere = site.BusinessHours is not null || site.PrivilegedAccounts is not null || site.ServiceAccounts is not null
+                              || site.CriticalHosts is not null || site.IgnoreAccounts is not null,
+        };
     }
 
     internal static string Describe(WatchRule r)
@@ -182,7 +223,7 @@ public sealed class ConsoleQueries2
     {
         ArgumentNullException.ThrowIfNull(message);
         message = message.Length > 16384 ? message[..16384] : message;
-        var w = Reports.Watchlist.Load(ctx.WatchlistFile);
+        var w = Reports.Watchlist.Load(ctx.WatchlistFile, ctx.WatchlistSiteFile ?? Reports.Watchlist.SiteFile);
         SyslogRecord rec;
         var trimmed = message.TrimStart();
         if (trimmed.StartsWith('<'))
@@ -248,7 +289,7 @@ public sealed class ConsoleQueries2
     {
         hours = Math.Clamp(hours, 1, 48);
         const int Cap = 500_000;
-        var w = Reports.Watchlist.Load(ctx.WatchlistFile);
+        var w = Reports.Watchlist.Load(ctx.WatchlistFile, ctx.WatchlistSiteFile ?? Reports.Watchlist.SiteFile);
         WatchRule rule;
         string what;
         if (!string.IsNullOrWhiteSpace(ruleId))
@@ -282,7 +323,7 @@ public sealed class ConsoleQueries2
             await File.WriteAllTextAsync(tmp, json, ct).ConfigureAwait(false);
             try
             {
-                rule = Reports.Watchlist.Load(tmp).Rules[0];
+                rule = Reports.Watchlist.Load(tmp, null).Rules[0];
             }
             catch (InvalidDataException e)
             {

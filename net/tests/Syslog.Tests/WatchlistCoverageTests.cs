@@ -175,9 +175,9 @@ public sealed class AuditDayTests
     [Fact]
     public void TheNextPacketIsOnTheNextAuditDayAtTheWeeklyTime()
     {
-        var ctx = Syslog.Api.ApiContext.Default(Path.GetTempPath()) with { WeeklyDay = "Wed", WeeklyAt = "06:30" };
+        var ctx = Syslog.Api.ApiContext.Default(Path.GetTempPath()) with { Reports = new Syslog.Reports.ReportSettings { WeeklyDay = "Wed", WeeklyAt = "06:30" } };
         Assert.Equal(new DateTime(2026, 12, 9, 6, 30, 0), Syslog.Api.ConsoleQueries.NextWeekly(ctx, new DateTime(2026, 12, 9, 5, 0, 0)).DateTime);     // early on the audit day
         Assert.Equal(new DateTime(2026, 12, 16, 6, 30, 0), Syslog.Api.ConsoleQueries.NextWeekly(ctx, new DateTime(2026, 12, 9, 10, 0, 0)).DateTime);   // later that day
-        Assert.Equal(new DateTime(2026, 12, 14, 6, 30, 0), Syslog.Api.ConsoleQueries.NextWeekly(ctx with { WeeklyDay = "Mon" }, new DateTime(2026, 12, 9, 10, 0, 0)).DateTime);
+        Assert.Equal(new DateTime(2026, 12, 14, 6, 30, 0), Syslog.Api.ConsoleQueries.NextWeekly(ctx with { Reports = new Syslog.Reports.ReportSettings { WeeklyDay = "Mon", WeeklyAt = "06:30" } }, new DateTime(2026, 12, 9, 10, 0, 0)).DateTime);
     }
 }

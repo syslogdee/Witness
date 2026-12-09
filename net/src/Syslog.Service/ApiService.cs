@@ -31,8 +31,10 @@ public sealed partial class ApiService(Settings settings, ILogger<ApiService> lo
             {
                 WatchlistFile = ReportScheduler.Jobs(settings, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance).WatchlistPath,
                 Hosts = settings.Hosts,
-                WeeklyDay = settings.Reports.WeeklyDay,
-                WeeklyAt = settings.Reports.WeeklyAt,
+                Reports = settings.Reports,
+                Email = settings.Email,
+                SiteSettingsPath = settings.SiteSettingsFile,
+                WatchlistSiteFile = settings.WatchlistSiteFile,
                 SettingsJson = () => System.Text.Json.JsonSerializer.Serialize(settings),
                 Certificate = cert,
             };

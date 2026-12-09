@@ -63,13 +63,14 @@
    "name": "Account locked after repeated failures (faillock)",
    "where": {
     "contains": [
-     "pam_faillock"
+     "Consecutive login failures",
+     "account temporarily locked"
     ]
    },
    "examples": [
     "<86>Dec  9 10:00:00 rhel01 sshd[2211]: pam_faillock(sshd:auth): Consecutive login failures for user bob account temporarily locked"
    ],
-   "search": "pam_faillock"
+   "search": "temporarily locked"
   },
   {
    "id": "console-login-failed",

@@ -27,6 +27,7 @@ public static class Upgrade
         "1ea8cf5480fdd37a8fbc2c7d79c7f2456733f5afb355d7019ac2b2568e67a1b2",   // 0.4.0, 0.5.0
         "6332b4ad2ac215b1de7f8d1561fc7f424bc0766eceb291748d16fed78e185bf4",   // 0.6.0 to 0.13.0
         "e10e42ebbe5059857fbdce9b87af0c32bfe32431d69685811cf0bbcb895529dc",   // 0.14.0
+        "4f43e2204940b5bace7d1be4888bda367222019d348e21a8df23d6c82aa950c8",   // 0.15.0
     };
 
     /// <summary>Schema files the upgrade applies; 003 (backups) is applied by "backup setup".</summary>

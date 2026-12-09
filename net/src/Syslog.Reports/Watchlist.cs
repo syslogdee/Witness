@@ -22,8 +22,20 @@ public sealed class Watchlist
 
     private static readonly JsonSerializerOptions Options = new() { ReadCommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true };
 
-    /// <summary>Loads and checks the catalog; throws with a plain message on any mistake in it.</summary>
-    public static Watchlist Load(string path)
+    /// <summary>
+    /// The site's own choices (watchlist-site.json in the data folder), laid over every watchlist that
+    /// is loaded. Set once when the program starts; null means there are none.
+    /// </summary>
+    public static string? SiteFile { get; set; }
+
+    /// <summary>The site's choices that were laid over this watchlist (empty if none).</summary>
+    [JsonIgnore] public WatchlistSite Choices { get; private set; } = new();
+
+    /// <summary>Loads and checks the catalog, with the site's choices laid over it; throws with a plain message on any mistake.</summary>
+    public static Watchlist Load(string path) => Load(path, SiteFile);
+
+    /// <summary>The same, with the site's choices taken from a given file (null: none).</summary>
+    public static Watchlist Load(string path, string? siteFile)
     {
         var bytes = File.ReadAllBytes(path);
         Watchlist w;
@@ -35,7 +47,14 @@ public sealed class Watchlist
         {
             throw new InvalidDataException($"{path} is not valid JSON: {e.Message}", e);
         }
-        w.Sha256 = Convert.ToHexStringLower(SHA256.HashData(bytes));
+        var site = siteFile is not null && File.Exists(siteFile) ? File.ReadAllBytes(siteFile) : [];
+        if (site.Length > 0)
+        {
+            w.Choices = WatchlistSite.Parse(site);
+            w.Choices.Apply(w);
+        }
+        // The fingerprint covers the site's choices too, so a change made in the console is noticed and recorded like an edit of the file.
+        w.Sha256 = Convert.ToHexStringLower(SHA256.HashData(site.Length == 0 ? bytes : [.. bytes, .. site]));
         w.Path = path;
         var problems = w.Validate();
         if (problems.Count > 0)
