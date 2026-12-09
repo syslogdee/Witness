@@ -1,0 +1,42 @@
+{
+  "catalog_version": 1,
+  "rules": [
+    {
+      "id": "example-forward-errors",
+      "name": "Forward error-level messages to the NOC collector",
+      "enabled": false,
+      "rank": 10,
+      "flood": { "count": 0, "window_minutes": 0 },
+      "conditions": [
+        { "field": "severity", "op": "<=", "values": ["3"] }
+      ],
+      "actions": [
+        { "type": "forward", "host": "10.0.0.5", "port": 514, "protocol": "udp", "format": "raw" }
+      ]
+    },
+    {
+      "id": "example-file-windows",
+      "name": "Write Windows events for a host to a per-host file",
+      "enabled": false,
+      "rank": 20,
+      "conditions": [
+        { "field": "hostname", "op": "=", "values": ["dc01"] }
+      ],
+      "actions": [
+        { "type": "logfile", "path": "D:\\SyslogV2\\routed", "format": "raw" }
+      ]
+    },
+    {
+      "id": "example-webhook-auth-failures",
+      "name": "Push authentication failures to a webhook",
+      "enabled": false,
+      "rank": 30,
+      "conditions": [
+        { "field": "message", "op": "regex", "values": ["failed logon|authentication failure"] }
+      ],
+      "actions": [
+        { "type": "webhook", "url": "https://hooks.example.com/syslog", "format": "json" }
+      ]
+    }
+  ]
+}

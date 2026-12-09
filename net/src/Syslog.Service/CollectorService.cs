@@ -24,6 +24,8 @@ public sealed partial class CollectorService : BackgroundService
     private readonly Stopwatch _uptime = Stopwatch.StartNew();
     private PgStore? _store;
     private Listeners? _listeners;
+    private Syslog.Routing.Router? _router;
+    private Syslog.Collector.TrapListener? _traps;
 
     public CollectorService(Settings settings, ILoggerFactory logs, IHostApplicationLifetime life)
     {
@@ -69,7 +71,16 @@ public sealed partial class CollectorService : BackgroundService
 
         _store = new PgStore(_s.ToStoreOptions(), _logs.CreateLogger<PgStore>());
         _store.Start();
-        _listeners = new Listeners(_store.Submit, _s.ToListenOptions(), _logs.CreateLogger<Listeners>());
+        Action<Syslog.Core.SyslogRecord> submit = _store.Submit;
+        if (_s.Routing.Enabled)
+        {
+            // Route first (best-effort, never throwing), then always store.
+            var dbCatalog = new Syslog.Storage.PgRoutingCatalog(_s.Database.ConnectionString);
+            _router = new Syslog.Routing.Router(_s.Routing, _store.Submit, _s.Email, _logs,
+                catalogProvider: dbCatalog.Load);
+            submit = _router.Submit;
+        }
+        _listeners = new Listeners(submit, _s.ToListenOptions(), _logs.CreateLogger<Listeners>());
         var opened = 0;
         if (_s.Udp.Enabled)
         {
@@ -88,6 +99,11 @@ public sealed partial class CollectorService : BackgroundService
             var cert = Listeners.LoadCertificate(t.CertificateThumbprint, t.PfxFile, t.PfxPassword, t.PemCertificateFile, t.PemKeyFile);
             Log.Certificate(_log, cert.Subject, cert.NotAfter);
             opened += _listeners.StartStream(t.Port, cert, t.RequireClientCertificate);
+        }
+        if (_s.Snmp.Enabled)
+        {
+            _traps = new Syslog.Collector.TrapListener(submit, _s.Snmp.ToTrapOptions(), _logs.CreateLogger<Syslog.Collector.TrapListener>());
+            opened += _traps.Start(_s.Listen.Hosts);
         }
         if (opened == 0)
         {
@@ -129,6 +145,11 @@ public sealed partial class CollectorService : BackgroundService
         {
             Log.Stopping(_log, "closing listeners");
             await _listeners.DisposeAsync().ConfigureAwait(false);
+        }
+        _router?.Dispose();
+        if (_traps is not null)
+        {
+            await _traps.DisposeAsync().ConfigureAwait(false);
         }
         if (_store is not null)
         {

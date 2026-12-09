@@ -24,9 +24,11 @@
     <ProjectReference Include="../Syslog.Storage/Syslog.Storage.csproj" />
     <ProjectReference Include="../Syslog.Verify/Syslog.Verify.csproj" />
     <ProjectReference Include="../Syslog.Reports/Syslog.Reports.csproj" />
+    <ProjectReference Include="../Syslog.Routing/Syslog.Routing.csproj" />
     <ProjectReference Include="..\Syslog.Ops\Syslog.Ops.csproj" />
   </ItemGroup>
   <ItemGroup>
     <None Update="appsettings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
+    <None Update="routes.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 </Project>

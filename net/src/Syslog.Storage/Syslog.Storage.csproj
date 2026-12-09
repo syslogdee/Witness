@@ -8,6 +8,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../Syslog.Core/Syslog.Core.csproj" />
+    <ProjectReference Include="../Syslog.Routing/Syslog.Routing.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="Syslog.Verify" />

@@ -1,0 +1,27 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #root { height: 100%; }
+body { margin: 0; background: theme(colors.bg); color: theme(colors.ink); font-size: 13px; }
+
+* { box-sizing: border-box; }
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center gap-1.5 px-3 h-8 rounded border border-edge bg-panel2 text-ink
+           hover:bg-edge active:translate-y-px disabled:opacity-40 disabled:pointer-events-none text-[12px];
+  }
+  .btn-primary { @apply bg-accent border-accent text-white hover:bg-blue-600; }
+  .btn-danger { @apply border-danger/40 text-danger hover:bg-danger/10; }
+  .input {
+    @apply h-8 px-2 rounded border border-edge bg-bg text-ink outline-none focus:border-accent text-[12px];
+  }
+  .tabs { @apply flex items-center gap-1; }
+  .tab {
+    @apply px-3 h-8 inline-flex items-center rounded text-dim hover:text-ink cursor-pointer select-none text-[12px];
+  }
+  .tab-active { @apply text-ink bg-panel2; }
+  .card { @apply rounded-lg border border-edge bg-panel; }
+  .sev { @apply inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold tracking-wide; }
+}

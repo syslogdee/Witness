@@ -201,6 +201,8 @@ PowerShell **as administrator**, in `C:\SyslogV2`:
     & $psql -U postgres -d syslog -f schema\002_reports.sql
     & $psql -U postgres -d syslog -f schema\004_review.sql
     & $psql -U postgres -d syslog -f schema\005_alerts.sql
+    & $psql -U postgres -d syslog -f schema\010_routing.sql
+    & $psql -U postgres -d syslog -f schema\011_system_event.sql
     & $psql -U postgres -c "\password syslog_writer"
     & $psql -U postgres -c "\password syslog_reader"
 
@@ -251,6 +253,8 @@ The load test leaves rows tagged LOADTEST. Start clean:
     & $psql -U postgres -d syslog -f schema\002_reports.sql
     & $psql -U postgres -d syslog -f schema\004_review.sql
     & $psql -U postgres -d syslog -f schema\005_alerts.sql
+    & $psql -U postgres -d syslog -f schema\010_routing.sql
+    & $psql -U postgres -d syslog -f schema\011_system_event.sql
 
 and set the two passwords again (end of step 3).
 

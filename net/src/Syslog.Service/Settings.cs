@@ -25,6 +25,7 @@ public sealed class Settings
     public UdpSettings Udp { get; set; } = new();
     public TcpSettings Tcp { get; set; } = new();
     public TlsSettings Tls { get; set; } = new();
+    public SnmpSettings Snmp { get; set; } = new();
     public StatusSettings Status { get; set; } = new();
     public LogSettings Log { get; set; } = new();
     public CompareSettings Compare { get; set; } = new();
@@ -35,6 +36,7 @@ public sealed class Settings
     public Syslog.Reports.HostSettings Hosts { get; set; } = new();
     public Syslog.Ops.HostLogSettings HostLogs { get; set; } = new();
     public Syslog.Ops.AlertSettings Alerts { get; set; } = new();
+    public Syslog.Routing.RoutingSettings Routing { get; set; } = new();
 
     private string StatusDir => Path.GetDirectoryName(Path.GetFullPath(string.IsNullOrWhiteSpace(Status.File) ? "status.json" : Status.File))!;
 
@@ -214,6 +216,25 @@ public sealed class TcpSettings
 {
     public bool Enabled { get; set; } = true;
     public int[] Ports { get; set; } = [];
+}
+
+public sealed class SnmpSettings
+{
+    public bool Enabled { get; set; }
+
+    /// <summary>Trap port (UDP). 162 is the SNMP standard; a high port is handy for testing.</summary>
+    public int Port { get; set; } = 162;
+    public int ReceiveBufferMB { get; set; } = 8;
+
+    /// <summary>Community strings to accept (v1/v2c). Empty accepts any — fine for log-only.</summary>
+    public string[] Communities { get; set; } = [];
+
+    public Syslog.Collector.TrapListenOptions ToTrapOptions() => new()
+    {
+        Port = Port,
+        ReceiveBufferMB = ReceiveBufferMB,
+        Communities = Communities,
+    };
 }
 
 public sealed class TlsSettings

@@ -1,0 +1,98 @@
+import { createClient } from "graphql-ws";
+import type { Message } from "./types";
+
+// The token lives in memory only (never localStorage): an XSS cannot exfiltrate it, and a reload
+// requires re-login. The API token endpoint exchanges username/password for a short-lived JWT.
+let token: string | null = null;
+let tokenRole: string | null = null;
+
+export function setToken(t: string | null, role?: string | null) {
+  token = t;
+  tokenRole = role ?? null;
+}
+export function getRole(): string | null {
+  return tokenRole;
+}
+export function hasScope(_scope: string): boolean {
+  // The server enforces scopes; the client only grooms the UI by role.
+  return token !== null;
+}
+export function isAdmin(): boolean {
+  return tokenRole === "Admin";
+}
+export function canWriteRules(): boolean {
+  return tokenRole === "Admin" || tokenRole === "Operator";
+}
+
+export class ApiError extends Error {}
+
+async function login(username: string, password: string): Promise<void> {
+  const res = await fetch("/token", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ username, password }),
+  });
+  if (!res.ok) throw new ApiError("Invalid username or password");
+  const data = (await res.json()) as { access_token: string };
+  // decode role from the JWT payload (no signature check here; the server validated it)
+  const role = decodeRole(data.access_token);
+  setToken(data.access_token, role);
+}
+
+function decodeRole(jwt: string): string | null {
+  try {
+    const payload = JSON.parse(atob(jwt.split(".")[1]!.replace(/-/g, "+").replace(/_/g, "/"))) as Record<string, unknown>;
+    const role =
+      (payload["role"] as string) ??
+      (payload["http://schemas.microsoft.com/ws/2008/06/identity/claims/role"] as string) ??
+      null;
+    return role;
+  } catch {
+    return null;
+  }
+}
+
+export const auth = { login };
+
+export async function gql<T>(query: string, variables?: Record<string, unknown>): Promise<T> {
+  const res = await fetch("/graphql", {
+    method: "POST",
+    headers: {
+      "content-type": "application/json",
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ query, variables }),
+  });
+  const json = (await res.json()) as { data?: T; errors?: { message: string }[] };
+  if (json.errors?.length) throw new ApiError(json.errors[0]!.message);
+  if (!json.data) throw new ApiError("No data returned");
+  return json.data;
+}
+
+/** Subscribe to new messages over graphql-ws. Returns an unsubscribe function. */
+export function subscribeMessages(onMessage: (m: Message) => void): () => void {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  // Browsers can't set an Authorization header on a WS upgrade, so pass the bearer in the query.
+  const url = `${proto}://${location.host}/graphql${token ? `?access_token=${encodeURIComponent(token)}` : ""}`;
+  const client = createClient({
+    url,
+    connectionParams: () => ({ authorization: token ? `Bearer ${token}` : "" }),
+    retryAttempts: 10,
+    shouldRetry: () => true,
+  });
+  const dispose = client.subscribe(
+    { query: `subscription { messageAdded { id receivedAt sourceIp hostname facility severity appName eventId message } }` },
+    {
+      next: (payload) => {
+        const data = payload.data as { messageAdded: Message } | undefined;
+        if (data?.messageAdded) onMessage(data.messageAdded);
+      },
+      error: () => { /* reconnect handled by client */ },
+      complete: () => {},
+    },
+  );
+  return () => {
+    dispose();
+    void client.dispose();
+  };
+}

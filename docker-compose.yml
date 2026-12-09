@@ -1,0 +1,29 @@
+# Local test environment for Witness. Brings up Postgres 16 with the three roles the schema
+# expects and applies v2/schema/001_schema.sql, then seeds a few sample messages.
+#
+#   docker compose up -d
+#   # API:  DATABASE_URL / connection string -> Host=localhost;Port=5433;Database=witness;Username=witness
+#   # (trust auth on localhost; no password needed for the test box)
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: witness-db
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_USER: witness
+      POSTGRES_DB: witness
+      POSTGRES_HOST_AUTH_METHOD: trust
+    volumes:
+      - witness_pgdata:/var/lib/postgresql/data
+      - ./v2/schema:/schema:ro
+      - ./dev/seed.sql:/docker-entrypoint-initdb.d/02-seed.sql:ro
+      - ./dev/init.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U witness -d witness"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+volumes:
+  witness_pgdata:

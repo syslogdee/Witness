@@ -10,3 +10,6 @@ v2/wheels/
 *.zip
 appsettings.Production.json
 appsettings.local.json
+node_modules/
+dist/
+*.tsbuildinfo

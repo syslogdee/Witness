@@ -1,0 +1,8 @@
+node_modules/
+dist/
+shots/
+mock-serve.mjs
+shoot.mjs
+live-serve.mjs
+shoot-live.mjs
+sub-test.mjs

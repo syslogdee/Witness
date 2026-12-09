@@ -14,5 +14,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Syslog.Verify/Syslog.Verify.csproj" />
     <ProjectReference Include="..\..\src\Syslog.Ops\Syslog.Ops.csproj" />
+    <ProjectReference Include="..\..\src\Syslog.Routing\Syslog.Routing.csproj" />
+    <ProjectReference Include="..\..\src\Syslog.Api\Syslog.Api.csproj" />
   </ItemGroup>
 </Project>

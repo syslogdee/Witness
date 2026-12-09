@@ -29,7 +29,7 @@ public static class Upgrade
     };
 
     /// <summary>Schema files the upgrade applies; 003 (backups) is applied by "backup setup".</summary>
-    private static readonly (int Version, string File)[] Schemas = [(1, "001_schema.sql"), (2, "002_reports.sql"), (4, "004_review.sql"), (5, "005_alerts.sql")];
+    private static readonly (int Version, string File)[] Schemas = [(1, "001_schema.sql"), (2, "002_reports.sql"), (4, "004_review.sql"), (5, "005_alerts.sql"), (10, "010_routing.sql"), (11, "011_system_event.sql")];
 
     public static async Task<int> RunAsync(string[] args)
     {
