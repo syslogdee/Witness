@@ -8,9 +8,9 @@ NIST 800-53 sets *which kinds* of events to log and review (AU-2, AU-6, AC-2 and
 
 **Site settings:** business hours 06:00–18:00, Mon, Tue, Wed, Thu, Fri; baseline 6 weeks; privileged accounts: none yet; service accounts: none yet; critical hosts: none yet.
 
-Catalog version 7; 108 of 108 rules active; file SHA-256 `719f1607e4b7f1d7d8af6031eda50211e1c82fbaf02153f7fbd584829a0d2451`.
+Catalog version 8; 112 of 112 rules active; file SHA-256 `4dea278fd55215d3a75c1ee589e107ddf54c2771cdb0be631403fb8bace1f657`.
 
-## Windows (58 rules)
+## Windows (62 rules)
 
 | Rule | Matches | Severity | Flag | NIST 800-53 Rev 5 | Source | On |
 |---|---|---|---|---|---|---|
@@ -22,6 +22,7 @@ Catalog version 7; 108 of 108 rules active; file SHA-256 `719f1607e4b7f1d7d8af60
 | Code integrity: the hash of a file or its pages is not valid | 5038, 6281 (Security) | high | always | SI-7 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary; NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Domain trust created, removed or changed | 4706, 4707, 4716 (Security) | high | always | AC-3, CM-6, AU-6 | NSA Event Forwarding Guidance (Recommended Events); Microsoft Appendix L: Events to Monitor | yes |
 | Member added to a security group (including Administrators) | 4728, 4732, 4756 (Security) | high | always | AC-2(4), AC-6(9) | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary; DISA Windows Server 2022 STIG (audit policy) | yes |
+| Microsoft Defender could not remove or quarantine malware it found | 1008, 1118, 1119 (Microsoft-Windows-Windows Defender/Operational) | high | always | SI-3 | NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Microsoft Defender detected malware or took action | 1006, 1007, 1015, 1116, 1117 (Microsoft-Windows-Windows Defender/Operational) | high | always | SI-3 | NSA Spotting the Adversary | yes |
 | Microsoft Defender protection switched off | 5001, 5010, 5012 (Microsoft-Windows-Windows Defender/Operational) | high | always | SI-3, CM-6 | NSA Spotting the Adversary | yes |
 | Monitored security pattern, replay attack, or special-group logon | 4618, 4649, 4964 (Security) | high | always | SI-4, AU-6 | Microsoft Appendix L: Events to Monitor | yes |
@@ -43,12 +44,14 @@ Catalog version 7; 108 of 108 rules active; file SHA-256 `719f1607e4b7f1d7d8af60
 | Certificate Services: settings, permissions or templates changed; service started or stopped; certificate revoked | 4870, 4873, 4874, 4880, 4881, 4882, 4885, 4890, 4891, 4892, 4896, 4897, 4899, 4900 (Security) | medium | always | SC-17, CM-3, AU-6 | NSA Event Forwarding Guidance (Recommended Events); Microsoft Appendix L: Events to Monitor | yes |
 | Code integrity log: a driver or file failed a signature or hash check | 3001, 3002, 3003, 3004, 3010, 3023 (Microsoft-Windows-CodeIntegrity/Operational) | medium | baseline | SI-7 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary; NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Credential Manager credentials backed up or restored | 5376, 5377 (Security) | medium | always | IA-5, AC-6 | NSA Event Forwarding Guidance (Recommended Events); Microsoft Appendix L: Events to Monitor | yes |
-| Defender failed: scan, update, removal or real-time protection error; item restored from quarantine | 1005, 1008, 1009, 1010, 1118, 1119, 2001, 2003, 3002, 5008 (Microsoft-Windows-Windows Defender/Operational) | medium | always | SI-3, SI-4 | NSA Event Forwarding Guidance (Recommended Events) | yes |
 | File on removable storage accessed | 4663 (Security) | medium | baseline | MP-7, SC-41 | NSA Spotting the Adversary; DISA Windows Server 2022 STIG (audit policy); NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Group Policy processing errors (security policy may not apply) | 1125, 1126, 1127, 1129 (System, Microsoft-Windows-GroupPolicy); 6145 (Security) | medium | baseline | CM-6 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary; NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Interactive or remote logon outside business hours | 4624 (Security) logon types 2,10,11 | medium | after hours | AC-2(12), AU-6 | DISA Windows Server 2022 STIG (audit policy) | yes |
+| Item restored from Microsoft Defender quarantine, or a restore failed | 1009, 1010 (Microsoft-Windows-Windows Defender/Operational) | medium | always | SI-3 | NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Kerberos, domain or encrypted-data recovery policy changed | 4713, 4714, 4739 (Security) | medium | always | CM-6, IA-5 | Microsoft Appendix L: Events to Monitor | yes |
 | Member removed from a security group | 4729, 4733, 4757 (Security) | medium | always | AC-2(4) | Microsoft Appendix L: Events to Monitor; DISA Windows Server 2022 STIG (audit policy) | yes |
+| Microsoft Defender real-time protection or engine error | 3002, 5008 (Microsoft-Windows-Windows Defender/Operational) | medium | always | SI-3, SI-4 | NSA Event Forwarding Guidance (Recommended Events) | yes |
+| Microsoft Defender scan failed | 1005 (Microsoft-Windows-Windows Defender/Operational) | medium | always | SI-3 | NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Network Policy Server denied access, quarantined a user or locked an account | 6273, 6276, 6279 (Security) | medium | baseline | AC-17, AC-7, IA-2 | NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Network share created, changed or deleted | 5142, 5143, 5144 (Security) | medium | always | AC-3, CM-3 | NSA Event Forwarding Guidance (Recommended Events) | yes |
 | New external device recognized | 6416 (Security) | medium | always | MP-7, SC-41 | NSA Spotting the Adversary; DISA Windows Server 2022 STIG (audit policy); NSA Event Forwarding Guidance (Recommended Events) | yes |
@@ -63,6 +66,7 @@ Catalog version 7; 108 of 108 rules active; file SHA-256 `719f1607e4b7f1d7d8af60
 | Attempt to change an account's own password | 4723 (Security) | low | baseline | IA-5 | Microsoft Appendix L: Events to Monitor | yes |
 | Device configured or started (Plug and Play) | 400, 410 (Microsoft-Windows-Kernel-PnP/*) | low | baseline | MP-7, SC-41 | NSA Spotting the Adversary; DISA Windows Server 2022 STIG (audit policy); NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Logon with explicit credentials (runas, mapped credentials) | 4648 (Security) | low | baseline | AC-6(9), AU-6 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary | yes |
+| Microsoft Defender could not update its security intelligence or engine | 2001, 2003 (Microsoft-Windows-Windows Defender/Operational) | low | baseline | SI-3 | NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Microsoft Defender settings changed | 5004, 5007 (Microsoft-Windows-Windows Defender/Operational) | low | baseline | SI-3, CM-6 | NSA Spotting the Adversary | yes |
 | Outbound Remote Desktop connection started | 1024 (Microsoft-Windows-TerminalServices-RDPClient/Operational) | low | baseline | AC-17, SI-4 | NSA Event Forwarding Guidance (Recommended Events) | yes |
 | Remote desktop session reconnected or disconnected | 4778, 4779 (Security) | low | baseline | AC-17 | Microsoft Appendix L: Events to Monitor; NSA Spotting the Adversary | yes |
@@ -171,7 +175,7 @@ Catalog version 7; 108 of 108 rules active; file SHA-256 `719f1607e4b7f1d7d8af60
 | SC-17 | 1 |
 | SC-41 | 4 |
 | SI-2 | 1 |
-| SI-3 | 6 |
+| SI-3 | 10 |
 | SI-4 | 26 |
 | SI-7 | 4 |
 

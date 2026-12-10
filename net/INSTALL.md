@@ -45,6 +45,30 @@ there and says why; nothing after that step is done.
 Within a few minutes of starting, Witness makes the daily reports it has data
 for (up to 14 days back) and last week's packet, and e-mails them.
 
+## Fixed in 0.18.4: Defender update failures read as scan failures
+
+The rule "Defender failed" grouped ten Defender events into one title, so event
+2001 (the security intelligence update failed) was reported as a failed scan.
+It is now five rules, each saying what its events mean:
+
+| Rule | Events | Severity |
+| --- | --- | --- |
+| Defender could not act on malware it found | 1008, 1118, 1119 | high, alert |
+| Defender scan stopped with an error | 1005 | medium, alert |
+| Defender protection error | 3002, 5008 | medium, alert |
+| Item restored from quarantine, or a restore failed | 1009, 1010 | medium, alert |
+| Defender could not update its security intelligence or engine | 2001, 2003 | low, listed when unusual |
+
+Update failures no longer raise live alerts. On this network the attempts to
+reach Microsoft's online sources fail every time, so they appear in the weekly
+packet only when a host has more of them than usual. Check the update source
+named in the message: if the offline source itself (a file share or WSUS)
+fails, the host's definitions are going stale.
+
+Alerts already raised keep their old title. If you had turned the old
+"Defender failed" rule off in the console, set the new rules as you want them;
+that choice does not carry over.
+
 ## The message panel in 0.18.2
 
 Clicking a message (Live, Search, alerts) shows its text **laid out**: for a

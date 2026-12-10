@@ -67,7 +67,7 @@ public sealed class WatchlistCoverageTests
     [InlineData(6273, "Security", Sec, "win-nps-denied")]
     [InlineData(4714, "Security", Sec, "win-kerberos-policy")]
     [InlineData(1024, "Microsoft-Windows-TerminalServices-RDPClient/Operational", "Microsoft-Windows-TerminalServices-ClientActiveXCore", "win-outbound-rdp")]
-    [InlineData(2001, "Microsoft-Windows-Windows Defender/Operational", "Microsoft-Windows-Windows Defender", "win-defender-failures")]
+    [InlineData(2001, "Microsoft-Windows-Windows Defender/Operational", "Microsoft-Windows-Windows Defender", "win-defender-update-failed")]
     [InlineData(3004, "Microsoft-Windows-CodeIntegrity/Operational", "Microsoft-Windows-CodeIntegrity", "win-code-integrity-log")]
     [InlineData(400, "Microsoft-Windows-Kernel-PnP/Configuration", "Microsoft-Windows-Kernel-PnP", "win-device-configured")]
     [InlineData(2009, "Microsoft-Windows-Windows Firewall With Advanced Security/Firewall", "Microsoft-Windows-Windows Firewall With Advanced Security", "win-firewall-failed")]
@@ -89,6 +89,13 @@ public sealed class WatchlistCoverageTests
         Assert.Equal("low", W.Rules.Single(r => r.Id == "win-defender-settings").Severity);
         // the start of the "defences off, then high-risk activity" pattern needs a real switch-off
         Assert.DoesNotContain("win-defender-settings", W.Correlations.Single(c => c.Id == "corr-defense-off-then-activity").First);
+        // a failed security intelligence update is not a failed scan, and not a medium finding on its own
+        Assert.Equal(["win-defender-update-failed"], Rules(2001, def, "x", "Microsoft Defender Antivirus has encountered an error trying to update security intelligence. Update Source: Microsoft Update Server Error code: 0x8024402c"));
+        Assert.Equal("low", W.Rules.Single(r => r.Id == "win-defender-update-failed").Severity);
+        Assert.Equal(["win-defender-scan-failed"], Rules(1005, def, "x", "Microsoft Defender Antivirus scan has encountered an error and terminated."));
+        Assert.Equal(["win-defender-action-failed"], Rules(1008, def, "x", "Microsoft Defender Antivirus has encountered an error when taking action on malware."));
+        Assert.Equal("high", W.Rules.Single(r => r.Id == "win-defender-action-failed").Severity);
+        Assert.Equal(["win-defender-quarantine"], Rules(1009, def, "x", "Microsoft Defender Antivirus has restored an item from quarantine."));
         // Hyper-V's own housekeeping is not a user-right change by a person
         Assert.Empty(Rules(4705, "Security", Sec, "A user right was removed. Subject: Account Name: SRV01$ Target Account: Account Name: S-1-5-83-0 Removed Right: User Right: SeServiceLogonRight"));
         Assert.Empty(Rules(4718, "Security", Sec, "System security access was removed from an account. Subject: Account Name: SRV01$ Account Modified: Account Name: S-1-5-83-0 Access Removed: SeServiceLogonRight"));
@@ -113,7 +120,7 @@ public sealed class WatchlistCoverageTests
         Assert.Equal(["win-firewall-changed"], Rules(2004, "Microsoft-Windows-Windows Firewall With Advanced Security/Firewall", "x", "t"));
         Assert.Empty(Rules(2004, "Microsoft-Windows-Windows Defender/Operational", "Microsoft-Windows-Windows Defender", "t"));
         Assert.Equal(["win-code-integrity-log"], Rules(3002, "Microsoft-Windows-CodeIntegrity/Operational", "x", "t"));
-        Assert.Equal(["win-defender-failures"], Rules(3002, "Microsoft-Windows-Windows Defender/Operational", "x", "t"));
+        Assert.Equal(["win-defender-protection-error"], Rules(3002, "Microsoft-Windows-Windows Defender/Operational", "x", "t"));
     }
 }
 

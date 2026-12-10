@@ -1,5 +1,5 @@
 {
-  "catalog_version": 7,
+  "catalog_version": 8,
   "about": "Watchlist for the weekly audit packet and alerts. Each rule names the NIST SP 800-53 Rev 5 controls it serves and where the event comes from. Edit freely: set enabled=false to switch a rule off, change thresholds, or add rules. Every change to this file is recorded in the audit log.",
   "flags_explained": {
     "always": "every occurrence is listed",
@@ -1060,21 +1060,65 @@
       "note": "5004 real-time protection settings changed; 5007 a Defender setting changed. Defender changes its own settings during updates, so this is listed only when unusual for the host. The message shows the old and new value."
     },
     {
-      "id": "win-defender-failures",
+      "id": "win-defender-action-failed",
       "platform": "windows",
-      "title": "Defender failed: scan, update, removal or real-time protection error; item restored from quarantine",
+      "title": "Microsoft Defender could not remove or quarantine malware it found",
       "match": {
         "any_of": [
           {
             "event_ids": [
-              1005,
               1008,
-              1009,
-              1010,
               1118,
-              1119,
-              2001,
-              2003,
+              1119
+            ],
+            "log": "Microsoft-Windows-Windows Defender/Operational"
+          }
+        ]
+      },
+      "severity": "high",
+      "flag": "always",
+      "nist": [
+        "SI-3"
+      ],
+      "sources": [
+        "NSA Event Forwarding Guidance (Recommended Events)"
+      ],
+      "enabled": true,
+      "note": "1008 an action on malware failed; 1118 a remediation action failed; 1119 a remediation action hit a critical error. The malware named in the message may still be on the host."
+    },
+    {
+      "id": "win-defender-scan-failed",
+      "platform": "windows",
+      "title": "Microsoft Defender scan failed",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              1005
+            ],
+            "log": "Microsoft-Windows-Windows Defender/Operational"
+          }
+        ]
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "SI-3"
+      ],
+      "sources": [
+        "NSA Event Forwarding Guidance (Recommended Events)"
+      ],
+      "enabled": true,
+      "note": "Event 1005: a scan did not complete. The message gives the scan type and the error."
+    },
+    {
+      "id": "win-defender-protection-error",
+      "platform": "windows",
+      "title": "Microsoft Defender real-time protection or engine error",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
               3002,
               5008
             ],
@@ -1091,7 +1135,60 @@
       "sources": [
         "NSA Event Forwarding Guidance (Recommended Events)"
       ],
-      "enabled": true
+      "enabled": true,
+      "note": "3002 real-time protection hit an error; 5008 the antimalware engine stopped after an unexpected error."
+    },
+    {
+      "id": "win-defender-quarantine",
+      "platform": "windows",
+      "title": "Item restored from Microsoft Defender quarantine, or a restore failed",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              1009,
+              1010
+            ],
+            "log": "Microsoft-Windows-Windows Defender/Operational"
+          }
+        ]
+      },
+      "severity": "medium",
+      "flag": "always",
+      "nist": [
+        "SI-3"
+      ],
+      "sources": [
+        "NSA Event Forwarding Guidance (Recommended Events)"
+      ],
+      "enabled": true,
+      "note": "1009 an item was restored from quarantine (someone chose to put it back); 1010 an attempt to restore an item from quarantine failed."
+    },
+    {
+      "id": "win-defender-update-failed",
+      "platform": "windows",
+      "title": "Microsoft Defender could not update its security intelligence or engine",
+      "match": {
+        "any_of": [
+          {
+            "event_ids": [
+              2001,
+              2003
+            ],
+            "log": "Microsoft-Windows-Windows Defender/Operational"
+          }
+        ]
+      },
+      "severity": "low",
+      "flag": "baseline",
+      "nist": [
+        "SI-3"
+      ],
+      "sources": [
+        "NSA Event Forwarding Guidance (Recommended Events)"
+      ],
+      "enabled": true,
+      "note": "2001 the security intelligence update failed; 2003 the engine update failed. The message names the update source and the error. On a network without internet access, attempts to reach Microsoft's online sources fail every time, so this is listed only when unusual for the host. What matters is that the offline source still succeeds: a host whose updates never succeed falls behind on detection."
     },
     {
       "id": "win-firewall-changed",
