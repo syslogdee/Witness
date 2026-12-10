@@ -1,3 +1,4 @@
+import { formatMessage, windowsLines } from "./format";
 // Plain-English explanations of messages: what a Windows event ID means, what the common Linux and
 // network-device lines say, and the labelled fields inside a Windows event. Shown in the message panel.
 // This is reading help only: the watchlist, reports and alerts never use it.
@@ -127,39 +128,27 @@ const STATUS: Record<string, string> = {
   "0x17": "the password has expired (Kerberos)", "0x25": "the clocks differ too much (Kerberos)", "0x0": "success",
 };
 
-const SECTIONS = ["Subject", "New Logon", "Account For Which Logon Failed", "Account That Was Locked Out", "Target Account", "Target Computer", "Member", "Group",
-  "Network Information", "Process Information", "Failure Information", "Detailed Authentication Information", "Logon Information", "Additional Information",
-  "Creator Subject", "Target Subject", "Service Information", "Object", "Access Request Information", "New Account", "Attributes", "Task Information", "Privileges"];
-const LABELS = ["Security ID", "Account Name", "Account Domain", "Logon ID", "Logon Type", "Logon GUID", "Workstation Name", "Source Network Address", "Source Port",
-  "Client Address", "Client Port", "Caller Computer Name", "Caller Process Name", "Process Name", "New Process Name", "Process Command Line", "Process ID",
-  "Failure Reason", "Status", "Sub Status", "Error Code", "Failure Code", "Result Code", "Logon Process", "Authentication Package", "Package Name (NTLM only)",
-  "Group Name", "Group Domain", "Service Name", "Service File Name", "Service Type", "Service Start Type", "Service Account", "Task Name", "Object Name", "Object Type",
-  "Accesses", "Access Mask", "Privileges", "Logon Account", "Source Workstation", "Ticket Options", "Pre-Authentication Type", "SAM Account Name", "Share Name"];
-const SKIP = new Set(["Security ID", "Logon ID", "Logon GUID", "Process ID", "Source Port", "Client Port", "Access Mask", "Ticket Options", "Key Length", "Transited Services"]);
-const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-const TOKEN = new RegExp(`(?:^|\\s)(${[...LABELS].sort((a, b) => b.length - a.length).map(esc).join("|")}|${SECTIONS.map(esc).join("|")}):`, "g");
+const SKIP = new Set(["Security ID", "Logon ID", "Logon GUID", "Process ID", "Caller Process ID", "Source Port", "Client Port", "Access Mask", "Ticket Options", "Key Length", "Transited Services", "Package Name (NTLM only)"]);
 
 /** The labelled fields of a Windows event's text, each with the section it sits under ("New Logon: Account Name"). */
 export function windowsFields(text: string): Field[] {
-  const marks = [...text.matchAll(TOKEN)].map((m) => ({ name: m[1]!, start: m.index + m[0].length, at: m.index }));
+  const tab = text.indexOf("MSWinEventLog\t");
+  const lines = tab >= 0 ? formatMessage(text).lines : windowsLines(text);
   const out: Field[] = [];
   let section = "";
-  for (let i = 0; i < marks.length; i++) {
-    const m = marks[i]!;
-    const value = text.slice(m.start, marks[i + 1]?.at ?? Math.min(text.length, m.start + 300)).trim();
-    if (SECTIONS.includes(m.name)) {
-      if (value === "") section = m.name;      // a heading; "Privileges:" and "Object:" can also carry a value
-      else if (m.name === "Privileges") out.push({ label: m.name, value });
-      continue;
-    }
-    if (SKIP.has(m.name) || value === "" || value === "-" || value === "::" || /^S-1-0-0$/.test(value) || /^\{0{8}-/.test(value)) continue;
-    const f: Field = { label: section ? `${section}: ${m.name}` : m.name, value: value.length > 260 ? value.slice(0, 260) + "…" : value };
+  for (const l of lines) {
+    if (l.t === "head") { section = l.text; continue; }
+    if (l.t !== "field") continue;
+    if (l.label === "Privileges") { out.push({ label: l.label, value: l.value }); continue; }
+    const value = l.value;
+    if (SKIP.has(l.label) || value === "" || value === "-" || value === "::" || /^S-1-0-0$/.test(value) || /^\{0{8}-/.test(value)) continue;
+    const f: Field = { label: l.indent && section ? `${section}: ${l.label}` : l.label, value: value.length > 260 ? value.slice(0, 260) + "…" : value };
     const lower = value.toLowerCase();
-    if (m.name === "Logon Type" && LOGON_TYPES[value]) f.note = LOGON_TYPES[value];
-    if (["Status", "Sub Status", "Error Code", "Failure Code", "Result Code"].includes(m.name) && STATUS[lower]) f.note = STATUS[lower];
-    if (["Account Name", "Logon Account", "SAM Account Name"].includes(m.name) && !value.endsWith("$")) f.kind = "account";
-    if (["Source Network Address", "Client Address"].includes(m.name)) { f.kind = "ip"; f.value = value.replace(/^::ffff:/, ""); }
-    if (["Workstation Name", "Caller Computer Name", "Source Workstation"].includes(m.name)) f.kind = "host";
+    if (l.label === "Logon Type" && LOGON_TYPES[value]) f.note = LOGON_TYPES[value];
+    if (["Status", "Sub Status", "Error Code", "Failure Code", "Result Code"].includes(l.label) && STATUS[lower]) f.note = STATUS[lower];
+    if (["Account Name", "Logon Account", "SAM Account Name"].includes(l.label) && !value.endsWith("$")) f.kind = "account";
+    if (["Source Network Address", "Client Address"].includes(l.label)) { f.kind = "ip"; f.value = value.replace(/^::ffff:/, ""); }
+    if (["Workstation Name", "Caller Computer Name", "Source Workstation"].includes(l.label)) f.kind = "host";
     out.push(f);
     if (out.length >= 16) break;
   }

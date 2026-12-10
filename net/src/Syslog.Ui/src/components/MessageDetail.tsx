@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { gql } from "../api/client";
 import { MESSAGE_FIELDS, SEVERITY_LABELS, shownSeverity, type Message } from "../api/types";
 import { explain, facilityName } from "../lib/explain";
+import { formatMessage } from "../lib/format";
 import { useAliases } from "../state/Aliases";
 import { dt, tm } from "../state/prefs";
 import { Pivot } from "../state/Ui";
@@ -19,6 +20,9 @@ export function MessageDetail({ m, onClose, onSearchSender, phrase }: { m: Messa
   const [err, setErr] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [rules, setRules] = useState<RuleHit[] | null>(null);
+  const [original, setOriginal] = useState(() => { try { return localStorage.getItem("witness.message.original") === "1"; } catch { return false; } });
+  const shown = useMemo(() => formatMessage(m.message), [m.message]);
+  const showOriginal = (v: boolean) => { setOriginal(v); try { localStorage.setItem("witness.message.original", v ? "1" : "0"); } catch { /* per-browser preference only */ } };
   const close = useRef(onClose);
   close.current = onClose;
   const what = useMemo(() => explain(m.message, m.eventId), [m.message, m.eventId]);
@@ -102,7 +106,41 @@ export function MessageDetail({ m, onClose, onSearchSender, phrase }: { m: Messa
             <span className="text-dim">Event ID</span><span className="font-mono"><Pivot kind="event" value={m.eventId !== null ? String(m.eventId) : null}>{m.eventId ?? "—"}</Pivot></span>
             <span className="text-dim">Received</span><span className="font-mono">{dt(m.receivedAt)}</span>
           </div>
-          <pre className="whitespace-pre-wrap break-words bg-bg border border-edge rounded p-2 font-mono"><Highlight text={m.message} phrase={phrase} /></pre>
+          <div className="bg-bg border border-edge rounded">
+            <div className="flex items-center gap-1 px-2 h-8 border-b border-edge">
+              <button className={`tab h-7 ${!original ? "tab-active" : ""}`} onClick={() => showOriginal(false)}>Laid out</button>
+              <button className={`tab h-7 ${original ? "tab-active" : ""}`} onClick={() => showOriginal(true)}>Original text</button>
+              <span className="flex-1" />
+              {!original && shown.kind !== "text" && <span className="text-dim">{shown.kind === "windows" ? "Windows event" : shown.kind === "audit" ? "Linux audit record" : "Cisco message"}</span>}
+            </div>
+            {original || shown.kind === "text" ? (
+              <pre className="whitespace-pre-wrap break-words p-2 font-mono"><Highlight text={m.message} phrase={phrase} /></pre>
+            ) : (
+              <div className="p-3 space-y-2">
+                {shown.header.length > 0 && (
+                  <div className="grid grid-cols-[110px_1fr] gap-x-3 gap-y-0.5 pb-2 border-b border-edge/60">
+                    {shown.header.map((h) => (
+                      <div key={h.label} className="contents">
+                        <span className="text-dim">{h.label}</span>
+                        <span className="font-mono break-all">{h.pivot ? <Pivot kind={h.pivot} value={h.value} /> : <Highlight text={h.value} phrase={phrase} />}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+                <div className="space-y-0.5">
+                  {shown.lines.map((l, i) =>
+                    l.t === "head" ? <div key={i} className="font-semibold pt-1.5">{l.text}</div>
+                    : l.t === "text" ? <div key={i} className={`leading-relaxed ${i > 0 ? "pt-1.5" : ""}`}><Highlight text={l.text} phrase={phrase} /></div>
+                    : (
+                      <div key={i} className="grid grid-cols-[230px_1fr] gap-x-3">
+                        <span className={`text-dim ${l.indent ? "pl-4" : ""}`}>{l.label}</span>
+                        <span className="font-mono break-all"><Highlight text={l.value} phrase={phrase} /></span>
+                      </div>
+                    ))}
+                </div>
+              </div>
+            )}
+          </div>
           <div className="flex flex-wrap gap-2">
             <button className="btn" onClick={copy}>{copied ? "Copied" : "Copy message"}</button>
             {m.sourceIp && ctx === null && <button className="btn" onClick={() => void context()}>Show what this sender sent around it</button>}
