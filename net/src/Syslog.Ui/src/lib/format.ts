@@ -60,19 +60,25 @@ export function windowsLines(desc: string): Line[] {
   return lines;
 }
 
-/** Linux audit records: "type=X msg=audit(...): a=b c="d" msg='e=f g=h'" as one field per pair. */
-function auditLines(body: string): Line[] {
+/** Linux audit records: "type=X msg=audit(...): a=b c="d" msg='e=f g=h'" as one field per pair. Text that is not a pair is kept as text, in place. */
+function auditLines(body: string, indent = false): Line[] {
   const lines: Line[] = [];
   const re = /(\w[\w-]*)=('([^']*)'|"([^"]*)"|\S+)/g;
+  let at = 0;
   for (const m of body.matchAll(re)) {
+    const gap = body.slice(at, m.index).trim();
+    if (gap) lines.push({ t: "text", text: gap });
+    at = m.index + m[0].length;
     const key = m[1]!;
     if (key === "msg" && m[3] !== undefined) {
       lines.push({ t: "head", text: "Message" });
-      for (const n of m[3].matchAll(re)) lines.push({ t: "field", label: n[1]!, value: n[3] ?? n[4] ?? n[2]!, indent: true });
+      lines.push(...auditLines(m[3], true));
       continue;
     }
-    lines.push({ t: "field", label: key, value: m[3] ?? m[4] ?? m[2]!, indent: false });
+    lines.push({ t: "field", label: key, value: m[3] ?? m[4] ?? m[2]!, indent });
   }
+  const tail = body.slice(at).trim();
+  if (tail) lines.push({ t: "text", text: tail });
   return lines;
 }
 
@@ -91,24 +97,35 @@ export function formatMessage(message: string): Formatted {
       { label: "Computer", value: f[at + 1] ?? "", pivot: "host" },
       { label: "Category", value: f[at + 2] ?? "" },
       { label: "Account", value: f[7] ?? "", pivot: "account" },
+      ...(snare ? [{ label: "SID type", value: f[8] ?? "" }] : []),
       { label: "Written", value: f[4] ?? "" },
       { label: "Record", value: f[3] ?? "" },
-    ] satisfies HeaderField[]).filter((h) => h.value.trim() !== "" && h.value.trim() !== "N/A" && h.value.trim() !== "-");
+      { label: "Criticality", value: f[1] ?? "" },
+    ] satisfies HeaderField[]).filter((h) => h.value.trim() !== "");
     return { kind: "windows", header, lines: windowsLines(f.slice(at + 3).join("\t")) };
   }
-  const audit = message.match(/type=(\S+) msg=audit\(([^)]*)\):\s*(.*)$/);
+  const audit = message.match(/^(.*?)type=(\S+) msg=audit\(([^)]*)\):\s*(.*)$/);
   if (audit) {
-    const [secs] = audit[2]!.split(":");
+    const before = audit[1]!.trim();
+    audit.splice(1, 1);
+    const [secs, serial] = audit[2]!.split(":");
     const when = Number(secs) ? new Date(Number(secs) * 1000) : null;
     const header: HeaderField[] = [{ label: "Audit record", value: audit[1]! }];
-    if (when) header.push({ label: "Recorded", value: when.toLocaleString() });
+    if (before) header.unshift({ label: "Before the record", value: before });
+    if (when) header.push({ label: "Recorded", value: `${when.toLocaleString()} (audit(${audit[2]}))` });
+    else header.push({ label: "Stamp", value: `audit(${audit[2]})` });
+    void serial;
     const key = audit[3]!.match(/\bkey="?([^"\s]+)/);
     if (key && key[1] !== "(null)") header.push({ label: "Audit key", value: key[1]! });
     return { kind: "audit", header, lines: auditLines(audit[3]!) };
   }
-  const cisco = message.match(/%([A-Z0-9_]+(?:-[A-Z0-9_]+)*)-(\d)-([A-Z0-9_]+):\s*(.*)$/);
+  const cisco = message.match(/^(.*?)%([A-Z0-9_]+(?:-[A-Z0-9_]+)*)-(\d)-([A-Z0-9_]+):\s*(.*)$/);
   if (cisco) {
-    return { kind: "cisco", header: [{ label: "Facility", value: cisco[1]! }, { label: "Cisco level", value: cisco[2]! }, { label: "Message", value: cisco[3]! }],
+    const before = cisco[1]!.trim().replace(/:$/, "");
+    cisco.splice(1, 1);
+    const header: HeaderField[] = [{ label: "Facility", value: cisco[1]! }, { label: "Cisco level", value: cisco[2]! }, { label: "Message", value: cisco[3]! }];
+    if (before) header.unshift({ label: "Before the tag", value: before });
+    return { kind: "cisco", header,
       lines: [{ t: "text", text: cisco[4]! }], tag: `%${cisco[1]}-${cisco[2]}-${cisco[3]}` };
   }
   return { kind: "text", header: [], lines: [{ t: "text", text: message }] };
