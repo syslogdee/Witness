@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { gql, saveBlob } from "../api/client";
-import { MESSAGE_FIELDS, rowTint, SEVERITY_CLASS, SEVERITY_LABELS, type Message } from "../api/types";
+import { MESSAGE_FIELDS, rowTint, SEVERITY_LABELS, type Message, severityBadge, shownSeverity } from "../api/types";
 import { Histogram } from "../components/Histogram";
 import { summarize } from "../lib/explain";
 import { MessageDetail } from "../components/MessageDetail";
@@ -248,11 +248,11 @@ export function Search({ preset }: { preset?: Partial<Filters> | null }) {
               </thead>
               <tbody>
                 {sorted.map((m) => (
-                  <tr key={m.id} className={`border-t border-edge/60 hover:bg-panel2 cursor-pointer ${rowTint(m.severity)}`} onClick={() => setSel(m)} {...rowKeys(() => setSel(m))}>
+                  <tr key={m.id} className={`border-t border-edge/60 hover:bg-panel2 cursor-pointer ${rowTint(shownSeverity(m).sev)}`} onClick={() => setSel(m)} {...rowKeys(() => setSel(m))}>
                     <td className="px-3 py-1 whitespace-nowrap text-dim">{dt(m.receivedAt)}</td>
                     {cols.sender && <td className="px-3 py-1"><Pivot kind="ip" value={m.sourceIp} /></td>}
                     {cols.name && <td className="px-3 py-1 truncate max-w-0">{nameOf(m.sourceIp, m.hostname)}</td>}
-                    {cols.severity && <td className="px-3 py-1">{m.severity !== null && <span className={`sev ${SEVERITY_CLASS[m.severity] ?? SEVERITY_CLASS[7]!}`}>{SEVERITY_LABELS[m.severity]}</span>}</td>}
+                    {cols.severity && <td className="px-3 py-1">{m.severity !== null && <span className={`sev ${severityBadge(m).cls}`} title={severityBadge(m).title}>{severityBadge(m).label}</span>}</td>}
                     {cols.app && <td className="px-3 py-1 truncate max-w-0 text-dim">{m.appName ?? ""}</td>}
                     {cols.event && <td className="px-3 py-1">{m.eventId !== null && <Pivot kind="event" value={String(m.eventId)} />}</td>}
                     <td className="px-3 py-1 truncate max-w-0"><Highlight text={rowText(m)} phrase={ran?.text} /></td>

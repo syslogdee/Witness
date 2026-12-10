@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { gql } from "../api/client";
-import { MESSAGE_FIELDS, SEVERITY_LABELS, type Message } from "../api/types";
+import { MESSAGE_FIELDS, SEVERITY_LABELS, shownSeverity, type Message } from "../api/types";
 import { explain, facilityName } from "../lib/explain";
 import { useAliases } from "../state/Aliases";
 import { dt, tm } from "../state/prefs";
@@ -93,7 +93,11 @@ export function MessageDetail({ m, onClose, onSearchSender, phrase }: { m: Messa
           <div className="grid grid-cols-[90px_1fr] gap-y-1">
             <span className="text-dim">Sender</span><span className="font-mono">{name}{m.sourceIp && name !== m.sourceIp ? " (" : ""}<Pivot kind="ip" value={m.sourceIp} />{m.sourceIp && name !== m.sourceIp ? ")" : ""}</span>
             <span className="text-dim">Hostname</span><span className="font-mono"><Pivot kind="host" value={m.hostname}>{m.hostname ?? "—"}</Pivot></span>
-            <span className="text-dim">Severity</span><span>{m.severity !== null ? SEVERITY_LABELS[m.severity] ?? m.severity : "—"} · facility {facilityName(m.facility)}</span>
+            <span className="text-dim">Severity</span><span>{(() => {
+              const { sev, note } = shownSeverity(m);
+              if (sev === null) return "—";
+              return <>{SEVERITY_LABELS[sev] ?? sev}{note && <span className="text-dim"> ({note})</span>}</>;
+            })()} · facility {facilityName(m.facility)}</span>
             <span className="text-dim">Application</span><span className="font-mono">{m.appName ?? "—"}</span>
             <span className="text-dim">Event ID</span><span className="font-mono"><Pivot kind="event" value={m.eventId !== null ? String(m.eventId) : null}>{m.eventId ?? "—"}</Pivot></span>
             <span className="text-dim">Received</span><span className="font-mono">{dt(m.receivedAt)}</span>

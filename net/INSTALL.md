@@ -1,13 +1,13 @@
 # Witness: installing beside the production server
 
-Release 0.18.0. The new server runs on the SAME machine as the current
+Release 0.18.1. The new server runs on the SAME machine as the current
 (production) syslog server until cutover, on its own ports, so the two never
 compete: the current server keeps UDP 514; the new one uses UDP 5514 and
 TCP 5468. Everything is one program, `SyslogServer.exe`, plus PostgreSQL.
 
 ## Upgrading (the production server today): one command
 
-0.18.0 brings everything since 0.3.1: the web console (an overview page, alerts
+0.18.1 brings everything since 0.3.1: the web console (an overview page, alerts
 with desktop notifications, reports with sign-off, search, senders, the
 watchlist with a rule tester, live messages, rules, users, settings, system log,
 over https), real-time alerts (e-mail within seconds, and
@@ -16,14 +16,14 @@ copy-ready logbook entry and one logbook line per incident), failed-login bursts
 lockouts and correlations, review sign-off, backups with a weekly restore test,
 health alerts, host names, and per-host daily log files. Collection is unchanged.
 
-1. Right-click `witness_0.18.0.zip`, Extract All, and type `C:\` as the
-   destination. That gives `C:\witness_0.18.0\SyslogServer.exe`.
+1. Right-click `witness_0.18.1.zip`, Extract All, and type `C:\` as the
+   destination. That gives `C:\witness_0.18.1\SyslogServer.exe`.
 2. PowerShell **as administrator**:
 
-       cd C:\witness_0.18.0
+       cd C:\witness_0.18.1
        .\SyslogServer.exe upgrade
 
-   (Afterwards `C:\witness_0.18.0` can be deleted; the program runs from `C:\SyslogV2`.)
+   (Afterwards `C:\witness_0.18.1` can be deleted; the program runs from `C:\SyslogV2`.)
 
 It does every step and prints one line per step:
 - finds the installed Witness (from the service), checks the new settings;
@@ -44,6 +44,26 @@ there and says why; nothing after that step is done.
 
 Within a few minutes of starting, Witness makes the daily reports it has data
 for (up to 14 days back) and last week's packet, and e-mails them.
+
+## Fixed in 0.18.1: severity that contradicts the message
+
+The severity shown on a message is the one its sender put on it. Some senders
+use a level that contradicts the message itself:
+
+- Cisco files every link change as `%LINK-3-UPDOWN`, level 3 (Error), even when
+  the interface came **up**.
+- The site's NXLog configuration raises every event 4776 (account validation)
+  to Error, including successful ones (error code 0x0).
+
+Live, Search and the message details now show Notice for an interface coming
+up and Informational for a successful 4776 or 4768, marked with `*`; the
+tooltip gives the level it was sent at and why it differs. The stored message,
+the per-host files and Search's severity filter keep the level as sent.
+
+`nxlog\nxlog-witness.conf` now raises those events to Error only when they
+failed. On machines where `add-witness-to-nxlog.ps1` was already run, run it
+again from the 0.18.1 folder to pick this up (it replaces its own file and
+restarts NXLog). The main `nxlog.conf` feeding the old server is unchanged.
 
 ## The console in 0.18.0
 
@@ -482,8 +502,8 @@ and in `pg_hba.conf` keep only the `127.0.0.1/32` and `::1/128` lines
 (This section is for a first installation only. To upgrade an installed Witness,
 do not copy files: use the upgrade command at the top of this file.)
 
-Unzip `witness_0.18.0.zip` anywhere. It contains one folder,
-`witness_0.18.0`. Copy **the contents of that folder** into `C:\SyslogV2`,
+Unzip `witness_0.18.1.zip` anywhere. It contains one folder,
+`witness_0.18.1`. Copy **the contents of that folder** into `C:\SyslogV2`,
 so that you have `C:\SyslogV2\SyslogServer.exe` (not one folder deeper).
 
 Upgrading from 0.3.0: copy the new files over the old ones, but keep your

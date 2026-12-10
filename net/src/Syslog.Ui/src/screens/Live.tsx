@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { subscribeMessages } from "../api/client";
-import { rowTint, SEVERITY_CLASS, SEVERITY_LABELS, type Message } from "../api/types";
+import { rowTint, SEVERITY_LABELS, severityBadge, shownSeverity, type Message } from "../api/types";
 import { MessageDetail } from "../components/MessageDetail";
 import { StateSlot } from "../components/StateSlot";
 import { rowKeys } from "../components/Table";
@@ -59,7 +59,8 @@ export function Live({ onSearchSender }: { onSearchSender: (ip: string) => void 
   const visible = useMemo(() => {
     return messages.filter((m) => {
       if (hostFilter && !`${m.hostname ?? ""} ${nameOf(m.sourceIp, m.hostname)} ${m.sourceIp ?? ""}`.toLowerCase().includes(hostFilter.toLowerCase())) return false;
-      if (minSev !== "" && m.severity !== null && m.severity > (minSev as number)) return false;
+      const sv = shownSeverity(m).sev;
+      if (minSev !== "" && sv !== null && sv > (minSev as number)) return false;
       return true;
     });
   }, [messages, hostFilter, minSev, nameOf]);
@@ -114,7 +115,7 @@ export function Live({ onSearchSender }: { onSearchSender: (ip: string) => void 
               {visible.map((m) => (
                 <tr
                   key={m.id}
-                  className={`border-t border-edge/60 hover:bg-panel2 cursor-pointer ${rowTint(m.severity)}`}
+                  className={`border-t border-edge/60 hover:bg-panel2 cursor-pointer ${rowTint(shownSeverity(m).sev)}`}
                   onClick={() => setSelected(m)}
                   {...rowKeys(() => setSelected(m))}
                 >
@@ -122,8 +123,8 @@ export function Live({ onSearchSender }: { onSearchSender: (ip: string) => void 
                   <td className="px-3 py-1 whitespace-nowrap">{nameOf(m.sourceIp, m.hostname)}</td>
                   <td className="px-3 py-1 whitespace-nowrap">
                     {m.severity !== null && (
-                      <span className={`sev ${SEVERITY_CLASS[m.severity] ?? SEVERITY_CLASS[7]!}`}>
-                        {SEVERITY_LABELS[m.severity] ?? m.severity}
+                      <span className={`sev ${severityBadge(m).cls}`} title={severityBadge(m).title}>
+                        {severityBadge(m).label}
                       </span>
                     )}
                   </td>

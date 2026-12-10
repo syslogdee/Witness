@@ -28,6 +28,34 @@ export interface User { username: string; role: "Viewer" | "Operator" | "Admin";
 export interface ImportReport { imported: number; warningCount: number; warnings: string[]; }
 
 export const SEVERITY_LABELS = ["Emergency", "Alert", "Critical", "Error", "Warning", "Notice", "Informational", "Debug"];
+/**
+ * The severity to show for a message, and why it differs from the one the sender put on it.
+ * A sender's severity is kept as received (in storage, Search filters and the per-host files); these
+ * corrections cover messages whose own text says the opposite of the level they were sent at.
+ * Each one is a documented meaning of that message, nothing guessed.
+ */
+export function shownSeverity(m: { severity: number | null; eventId: number | null; message: string }): { sev: number | null; note: string | null } {
+  const sent = m.severity;
+  if (sent === null || sent > 4) return { sev: sent, note: null };
+  const was = SEVERITY_LABELS[sent] ?? String(sent);
+  // Cisco files every link change as %LINK-3-UPDOWN (level 3, error), whether the link went down or came up.
+  if (/%LINK-\d-UPDOWN: Interface \S+, changed state to up\b/.test(m.message))
+    return { sev: 5, note: `Sent as ${was}: Cisco gives every link change that level, but this one says the interface came up.` };
+  // 4776 (account validation) and 4768 (Kerberos ticket) are logged for successes too; a result of 0x0 is success.
+  if (m.eventId === 4776 && /Error Code:\s*0x0*0\b/i.test(m.message))
+    return { sev: 6, note: `Sent as ${was} by the forwarder, which raises every 4776 to that level, but error code 0x0 means the account was validated.` };
+  if (m.eventId === 4768 && /Result Code:\s*0x0*0\b/i.test(m.message))
+    return { sev: 6, note: `Sent as ${was} by the forwarder, but result code 0x0 means the ticket was issued.` };
+  return { sev: sent, note: null };
+}
+
+/** A severity badge for a message: the corrected level, with the sender's in the tooltip when they differ. */
+export function severityBadge(m: { severity: number | null; eventId: number | null; message: string }): { label: string; cls: string; title: string | undefined; sev: number | null } {
+  const { sev, note } = shownSeverity(m);
+  if (sev === null) return { label: "", cls: "", title: undefined, sev };
+  return { label: (SEVERITY_LABELS[sev] ?? String(sev)) + (note ? "*" : ""), cls: SEVERITY_CLASS[sev] ?? SEVERITY_CLASS[7]!, title: note ?? undefined, sev };
+}
+
 export const SEVERITY_CLASS: Record<number, string> = {
   0: "bg-red-600 text-white", 1: "bg-red-500 text-white", 2: "bg-orange-600 text-white",
   3: "bg-orange-500 text-white", 4: "bg-amber-500 text-black", 5: "bg-sky-600 text-white",
