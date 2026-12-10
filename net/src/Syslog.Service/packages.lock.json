@@ -463,15 +463,16 @@
           "HotChocolate.Authorization": "[15.1.22, )",
           "HotChocolate.Subscriptions.InMemory": "[15.1.22, )",
           "Microsoft.AspNetCore.Authentication.JwtBearer": "[10.0.0, )",
-          "Syslog.Core": "[0.7.0, )",
-          "Syslog.Routing": "[0.7.0, )",
+          "Syslog.Core": "[0.18.2, )",
+          "Syslog.Ops": "[0.18.2, )",
+          "Syslog.Routing": "[0.18.2, )",
           "System.IdentityModel.Tokens.Jwt": "[8.14.0, )"
         }
       },
       "syslog.collector": {
         "type": "Project",
         "dependencies": {
-          "Syslog.Core": "[0.7.0, )"
+          "Syslog.Core": "[0.18.2, )"
         }
       },
       "syslog.core": {
@@ -481,7 +482,7 @@
         "type": "Project",
         "dependencies": {
           "Npgsql": "[10.0.4, )",
-          "Syslog.Reports": "[0.7.0, )"
+          "Syslog.Reports": "[0.18.2, )"
         }
       },
       "syslog.reports": {
@@ -489,28 +490,28 @@
         "dependencies": {
           "MailKit": "[4.18.2, )",
           "Npgsql": "[10.0.4, )",
-          "Syslog.Core": "[0.7.0, )"
+          "Syslog.Core": "[0.18.2, )"
         }
       },
       "syslog.routing": {
         "type": "Project",
         "dependencies": {
-          "Syslog.Core": "[0.7.0, )",
-          "Syslog.Reports": "[0.7.0, )"
+          "Syslog.Core": "[0.18.2, )",
+          "Syslog.Reports": "[0.18.2, )"
         }
       },
       "syslog.storage": {
         "type": "Project",
         "dependencies": {
           "Npgsql": "[10.0.4, )",
-          "Syslog.Core": "[0.7.0, )",
-          "Syslog.Routing": "[0.7.0, )"
+          "Syslog.Core": "[0.18.2, )",
+          "Syslog.Routing": "[0.18.2, )"
         }
       },
       "syslog.verify": {
         "type": "Project",
         "dependencies": {
-          "Syslog.Storage": "[0.7.0, )"
+          "Syslog.Storage": "[0.18.2, )"
         }
       },
       "HotChocolate.AspNetCore": {

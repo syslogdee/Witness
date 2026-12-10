@@ -284,12 +284,14 @@ public sealed class EventKindTests
             await mk.ExecuteNonQueryAsync();
         }
         var expected = new List<Shape>();
+        var start = DateTimeOffset.UtcNow.AddMinutes(-1);
         for (var i = 0; i < frames.Count; i++)
         {
             var (shape, rec) = Parse(frames[i]);
             expected.Add(shape);
-            await using var ins = new NpgsqlCommand("INSERT INTO kind_probe VALUES (now() - make_interval(secs => @i), 'h', '10.0.0.21', @a, @m, @t, NULL)", c);
-            ins.Parameters.AddWithValue("i", (double)i);
+            // One fixed starting time, so the order does not depend on how long each insert takes.
+            await using var ins = new NpgsqlCommand("INSERT INTO kind_probe VALUES (@at, 'h', '10.0.0.21', @a, @m, @t, NULL)", c);
+            ins.Parameters.AddWithValue("at", start.AddSeconds(-i));
             ins.Parameters.AddWithValue("a", (object?)rec.AppName ?? DBNull.Value);
             ins.Parameters.AddWithValue("m", (object?)rec.MsgId ?? DBNull.Value);
             ins.Parameters.AddWithValue("t", (object?)rec.Message ?? DBNull.Value);
