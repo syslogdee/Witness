@@ -21,27 +21,6 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      # Temporary maintenance-branch step: generate the actual NuGet lock changes
-      # for review before restoring the standard locked-only release workflow.
-      - name: Refresh candidate NuGet lock files
-        shell: pwsh
-        run: |
-          Push-Location net
-          dotnet restore SyslogServer.sln --force-evaluate -p:RestoreLockedMode=false
-          if ($LASTEXITCODE -ne 0) { throw "Lock refresh failed" }
-          Pop-Location
-          $patch = Join-Path $env:RUNNER_TEMP 'nuget-locks.patch'
-          git diff --binary --output=$patch -- ':(glob)**/packages.lock.json'
-          $stream = [IO.MemoryStream]::new()
-          $gzip = [IO.Compression.GZipStream]::new($stream, [IO.Compression.CompressionMode]::Compress, $true)
-          $bytes = [IO.File]::ReadAllBytes($patch)
-          $gzip.Write($bytes, 0, $bytes.Length)
-          $gzip.Dispose()
-          $encoded = [Convert]::ToBase64String($stream.ToArray())
-          for ($i = 0; $i -lt $encoded.Length; $i += 3000) {
-            "LOCK_PATCH:" + $encoded.Substring($i, [Math]::Min(3000, $encoded.Length - $i))
-          }
-          $stream.Dispose()
       - name: Build, test and package
         shell: pwsh
         run: ./net/build-release.ps1
