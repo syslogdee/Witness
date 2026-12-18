@@ -29,6 +29,7 @@ public sealed partial class ApiService(Settings settings, ILogger<ApiService> lo
             var cert = Certificate(o, settings.DataDirectory);
             var ctx = new ApiContext(settings.DataDirectory, settings.HealthFile, settings.Reports.Directory, settings.Compare.Directory, Environment.MachineName)
             {
+                HealthMaxAgeSeconds = Math.Max(180, 3 * Math.Max(15, settings.Health.CheckSeconds)),
                 WatchlistFile = ReportScheduler.Jobs(settings, Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance).WatchlistPath,
                 Hosts = settings.Hosts,
                 Reports = settings.Reports,

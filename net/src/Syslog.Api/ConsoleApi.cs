@@ -13,6 +13,7 @@ namespace Syslog.Api;
 /// <summary>Where the service keeps what the console shows: set by the hosting service.</summary>
 public sealed record ApiContext(string DataDirectory, string HealthFile, string ReportsDirectory, string CompareDirectory, string Machine)
 {
+    public int HealthMaxAgeSeconds { get; init; } = 180;
     public string WatchlistFile { get; init; } = Path.Combine(AppContext.BaseDirectory, "watchlist.json");
     public Syslog.Reports.HostSettings Hosts { get; init; } = new();
     /// <summary>The report and e-mail settings the service is using. The same objects, so a change made here takes effect at once.</summary>
@@ -129,7 +130,7 @@ public sealed class ConsoleQueries
              WHERE r.job = 'weekly' AND r.status = 'done' AND r.period_start > now() - interval '70 days'
                AND NOT EXISTS (SELECT 1 FROM syslog.report_reviews v WHERE v.job = 'weekly' AND v.period_start = r.period_start::date)
             """, ct).ConfigureAwait(false);
-        return new OverviewDto(ctx.Machine, DateTimeOffset.UtcNow, ReadHealth(ctx.HealthFile), last5, lastHour, hourly[24..].Sum(),
+        return new OverviewDto(ctx.Machine, DateTimeOffset.UtcNow, ReadHealth(ctx.HealthFile, DateTimeOffset.UtcNow, ctx.HealthMaxAgeSeconds), last5, lastHour, hourly[24..].Sum(),
                                stats.Count(x => x.Hourly[^24..].Any(n => n > 0)), overdue.Count, stats.Count(x => x.Status == "stopped"),
                                overdue.Take(8).Select(x => SenderSummaryDto.From(x, 7)).ToList(), hourly, hourlyFrom,
                                (int)open, (int)openHigh, alerts, backup, restore, daily, weekly, (int)unsigned,
@@ -203,7 +204,7 @@ public sealed class ConsoleQueries
 
     internal static DateOnly LocalDate(DateTime utc) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), TimeZoneInfo.Local));
 
-    internal static HealthDto ReadHealth(string file)
+    internal static HealthDto ReadHealth(string file, DateTimeOffset now, int maxAgeSeconds = 180)
     {
         try
         {
@@ -213,7 +214,10 @@ public sealed class ConsoleQueries
             }
             var j = JsonNode.Parse(File.ReadAllText(file))!;
             var problems = j["Problems"]?.AsArray().Select(x => x!.GetValue<string>()).ToList() ?? [];
-            return new HealthDto(j["CheckedAt"]?.GetValue<DateTimeOffset>(), j["Healthy"]?.GetValue<bool>() ?? problems.Count == 0, problems, true);
+            var checkedAt = j["CheckedAt"]?.GetValue<DateTimeOffset>();
+            if (checkedAt is null || now - checkedAt.Value > TimeSpan.FromSeconds(Math.Max(1, maxAgeSeconds)) || checkedAt.Value > now.AddMinutes(1))
+                return new HealthDto(checkedAt, false, ["Health status is stale or its timestamp is invalid."], false);
+            return new HealthDto(checkedAt, j["Healthy"]?.GetValue<bool>() ?? problems.Count == 0, problems, true);
         }
         catch (Exception e) when (e is IOException or JsonException or InvalidOperationException or FormatException)
         {

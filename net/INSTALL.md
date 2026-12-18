@@ -1,13 +1,13 @@
 # Witness: installing beside the production server
 
-Release 0.18.4. The new server runs on the SAME machine as the current
+Release 0.18.5. The new server runs on the SAME machine as the current
 (production) syslog server until cutover, on its own ports, so the two never
 compete: the current server keeps UDP 514; the new one uses UDP 5514 and
 TCP 5468. Everything is one program, `SyslogServer.exe`, plus PostgreSQL.
 
 ## Upgrading (the production server today): one command
 
-0.18.4 brings everything since 0.3.1: the web console (an overview page, alerts
+0.18.5 includes the backup and restore reliability changes below, plus everything since 0.3.1: the web console (an overview page, alerts
 with desktop notifications, reports with sign-off, search, senders, the
 watchlist with a rule tester, live messages, rules, users, settings, system log,
 over https), real-time alerts (e-mail within seconds, and
@@ -16,16 +16,25 @@ copy-ready logbook entry and one logbook line per incident), failed-login bursts
 lockouts and correlations, review sign-off, backups with a weekly restore test,
 health alerts, host names, and per-host daily log files. Collection is unchanged.
 
-1. Right-click `witness_0.18.4.zip`, Extract All, and type `C:\` as the
-   destination. That gives `C:\witness_0.18.4\SyslogServer.exe`.
+1. Right-click `witness_0.18.5.zip`, Extract All, and type `C:\` as the
+   destination. That gives `C:\witness_0.18.5\SyslogServer.exe`.
 2. PowerShell **as administrator**:
 
-       cd C:\witness_0.18.4
+       cd C:\witness_0.18.5
        .\SyslogServer.exe upgrade
 
-   (Afterwards `C:\witness_0.18.4` can be deleted; the program runs from `C:\SyslogV2`.)
+   (Afterwards `C:\witness_0.18.5` can be deleted; the program runs from `C:\SyslogV2`.)
+
+Use only a release that has passed build, lab restore and upgrade validation. Check the
+downloaded ZIP hash before transfer and again on the destination, against the approved
+build record. Do not place extra files inside the extracted release folder. Ensure all
+manual maintenance commands have finished before upgrading; the upgrader will refuse
+if backup/restore activity or a previous restore PID file is detected. Never delete a
+PID file or stop a PostgreSQL process merely to bypass this check.
 
 It does every step and prints one line per step:
+- validates the extracted release against SHA256SUMS.txt before stopping the service;
+- checks for active backup/restore work and holds the maintenance lock where applicable;
 - finds the installed Witness (from the service), checks the new settings;
 - stops the service for about a minute (TCP senders hold their messages; UDP
   messages in that minute reach only the old server, which keeps running);
@@ -44,6 +53,18 @@ there and says why; nothing after that step is done.
 
 Within a few minutes of starting, Witness makes the daily reports it has data
 for (up to 14 days back) and last week's packet, and e-mails them.
+
+## Fixed in 0.18.5: backup and restore-test reliability
+
+- Isolated temporary PostgreSQL configuration, explicit data path/port and verification
+  before querying the restored database; backup checksums verified before extraction.
+- Bounded launcher waits, restore job deadline, progress stages, terminal run status and
+  abandoned-run reconciliation; scheduled and manual operations share a backup lock.
+- Improved stale and unavailable backup health reporting; failed restore directories
+  retained for diagnosis. No new database schema migration.
+- Upgrade verifies its separate release directory and refuses to proceed with active
+  maintenance. If it refuses after stopping the service, no program files have been
+  copied; follow your approved procedure to return the original service to operation.
 
 ## Fixed in 0.18.4: Defender update failures read as scan failures
 
@@ -541,8 +562,8 @@ and in `pg_hba.conf` keep only the `127.0.0.1/32` and `::1/128` lines
 (This section is for a first installation only. To upgrade an installed Witness,
 do not copy files: use the upgrade command at the top of this file.)
 
-Unzip `witness_0.18.4.zip` anywhere. It contains one folder,
-`witness_0.18.4`. Copy **the contents of that folder** into `C:\SyslogV2`,
+Unzip `witness_0.18.5.zip` anywhere. It contains one folder,
+`witness_0.18.5`. Copy **the contents of that folder** into `C:\SyslogV2`,
 so that you have `C:\SyslogV2\SyslogServer.exe` (not one folder deeper).
 
 Upgrading from 0.3.0: copy the new files over the old ones, but keep your

@@ -29,14 +29,16 @@ public sealed class ConsoleApiTests : IDisposable
     public void HealthFileIsReadAndAMissingOrBrokenFileIsUnknown()
     {
         var f = Path.Combine(_dir, "health.json");
-        Assert.False(ConsoleQueries.ReadHealth(f).Known);
+        var now = new DateTimeOffset(2026, 12, 9, 5, 1, 0, TimeSpan.Zero);
+        Assert.False(ConsoleQueries.ReadHealth(f, now).Known);
         File.WriteAllText(f, """{"CheckedAt":"2026-12-09T05:00:00+00:00","Healthy":false,"Problems":["Disk D: 8% free"]}""");
-        var h = ConsoleQueries.ReadHealth(f);
+        var h = ConsoleQueries.ReadHealth(f, now);
         Assert.True(h.Known);
         Assert.False(h.Healthy);
         Assert.Equal(["Disk D: 8% free"], h.Problems);
+        Assert.False(ConsoleQueries.ReadHealth(f, now.AddMinutes(10)).Known);
         File.WriteAllText(f, "{not json");
-        Assert.False(ConsoleQueries.ReadHealth(f).Known);
+        Assert.False(ConsoleQueries.ReadHealth(f, now).Known);
     }
 
     [Fact]

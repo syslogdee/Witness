@@ -31,6 +31,7 @@ public static class Upgrade
         "8ac299974d8b55f2fb959eaa9e6115262f244788929319bdf10c75c5fd3c7bcf",   // 0.16.0
         "cf89c7d9e6c456562f61609bb95f63a3b27ade5de34d0c03998305c917551fbe",   // 0.16.1, 0.16.2
         "719f1607e4b7f1d7d8af6031eda50211e1c82fbaf02153f7fbd584829a0d2451",   // 0.17.0 to 0.18.3
+        "4dea278fd55215d3a75c1ee589e107ddf54c2771cdb0be631403fb8bace1f657",   // 0.18.4 and 0.18.5
     };
 
     /// <summary>Schema files the upgrade applies; 003 (backups) is applied by "backup setup".</summary>
@@ -80,6 +81,22 @@ public static class Upgrade
         }
         var samePlace = string.Equals(Path.GetFullPath(source), Path.GetFullPath(target), StringComparison.OrdinalIgnoreCase);
 
+        // Verify extracted release contents before disturbing the installed service. An installed
+        // directory contains site-specific configuration, so only a separate release is verified.
+        if (!samePlace)
+        {
+            try
+            {
+                ReleasePackage.Verify(source);
+                Ok("release SHA-256 manifest verified");
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            {
+                Fail("verify the release", e.Message);
+                return 1;
+            }
+        }
+
         // 1. Settings: merge the new sections in, import from the old server's config.ini.
         var shipped = Path.Combine(source, "appsettings.json");
         var installedText = await File.ReadAllTextAsync(settingsPath).ConfigureAwait(false);
@@ -104,6 +121,26 @@ public static class Upgrade
         }
         Ok("settings checked", changes.Count == 0 ? "nothing new" : $"{changes.Count} change(s), listed at the end");
 
+        // Coordinate maintenance with new executables. Old releases do not honor the lock;
+        // check for restore PID files and backup executables before stopping, and again afterwards.
+        FileStream? maintenance = null;
+        try
+        {
+            if (settings.Backup.Enabled || Directory.Exists(settings.Backup.Directory))
+                maintenance = Backups.AcquireJobLock(settings.Backup.Directory);
+            Backups.EnsureNoPreviousRunningRestore(settings.Backup.RestoreDir);
+            EnsureNoOtherProcess("pg_basebackup");
+            EnsureNoOtherProcess("pg_ctl");
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            maintenance?.Dispose();
+            Fail("check for active backup/restore jobs", e.Message);
+            return 1;
+        }
+        using var upgradeLock = maintenance;
+        Ok("backup/restore preflight");
+
         // 2. Stop the service.
         using var svc = Service();
         if (svc is not null && svc.Status != ServiceControllerStatus.Stopped)
@@ -123,6 +160,19 @@ public static class Upgrade
         else
         {
             Ok("service", svc is null ? "not installed yet (run install afterwards)" : "already stopped");
+        }
+
+        try
+        {
+            EnsureNoOtherProcess("SyslogServer");
+            EnsureNoOtherProcess("pg_basebackup");
+            EnsureNoOtherProcess("pg_ctl");
+            Backups.EnsureNoPreviousRunningRestore(settings.Backup.RestoreDir);
+        }
+        catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            Fail("confirm maintenance is idle", e.Message + " (no files copied; if the service was stopped, follow the approved service restart procedure)");
+            return 1;
         }
 
         // 3. Files. (A running Witness Notifier holds its exe open: close it; it starts again at sign-in.)
@@ -193,7 +243,8 @@ public static class Upgrade
             Ok("database", "already up to date");
         }
 
-        // 5. Start, and prove it works.
+        // 5. Start, and prove it works. Release maintenance lock so the new service can use it.
+        upgradeLock?.Dispose();
         if (svc is not null)
         {
             try
@@ -249,6 +300,20 @@ public static class Upgrade
             Console.WriteLine("  .\\SyslogServer.exe backup setup");
         }
         return 0;
+    }
+
+    private static void EnsureNoOtherProcess(string name)
+    {
+        var processes = System.Diagnostics.Process.GetProcessesByName(name);
+        try
+        {
+            if (processes.Any(p => p.Id != Environment.ProcessId))
+                throw new InvalidOperationException($"{name} is still running; finish that operation before upgrading.");
+        }
+        finally
+        {
+            foreach (var process in processes) process.Dispose();
+        }
     }
 
     private static string? Option(string[] args, string name)

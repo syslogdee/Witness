@@ -13,3 +13,6 @@ appsettings.local.json
 node_modules/
 dist/
 *.tsbuildinfo
+
+# Locally built release ZIPs and hashes
+/net/artifacts/

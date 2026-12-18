@@ -19,7 +19,7 @@ public static class OpsCommands
     {
         ArgumentNullException.ThrowIfNull(s);
         ArgumentNullException.ThrowIfNull(args);
-        var b = new Backups(s.Database.ConnectionString, s.Backup, NullLogger.Instance);
+        var b = new Backups(s.Database.ConnectionString, s.Backup, NullLogger.Instance, Console.WriteLine);
         switch (args.FirstOrDefault()?.ToLowerInvariant())
         {
             case "setup":
@@ -207,7 +207,7 @@ public static class OpsCommands
         {
             return 1;
         }
-        var b = new Backups(s.Database.ConnectionString, s.Backup, NullLogger.Instance);
+        var b = new Backups(s.Database.ConnectionString, s.Backup, NullLogger.Instance, Console.WriteLine);
         Console.WriteLine();
         Console.WriteLine("First base backup...");
         var first = await b.RunBaseAsync(CancellationToken.None).ConfigureAwait(false);

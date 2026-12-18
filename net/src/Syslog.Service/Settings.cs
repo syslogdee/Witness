@@ -158,6 +158,10 @@ public sealed class Settings
         {
             p.Add("Backup:RestoreTestDay must be a day such as Sun");
         }
+        if (Backup.TimeLimitMinutes is < 1 or > 1440)
+        {
+            p.Add("Backup:TimeLimitMinutes must be between 1 and 1440 minutes");
+        }
         if (Backup.Enabled)
         {
             if (string.IsNullOrWhiteSpace(Backup.Directory))

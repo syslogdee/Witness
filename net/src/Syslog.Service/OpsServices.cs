@@ -11,7 +11,7 @@ namespace Syslog.Service;
 
 /// <summary>
 /// Runs the nightly base backup and the weekly restore test, apart from collection. Checks every
-/// minute what is due (Backups.DueAsync), so a run missed while the service was stopped happens
+/// minute what is due (Backups.RunScheduledAsync), so a run missed while the service was stopped happens
 /// as soon as it starts again. A failure is logged, audited, recorded in backup_runs (which the
 /// health monitor reads and alerts on) and retried.
 /// </summary>
@@ -38,23 +38,17 @@ public sealed partial class BackupScheduler(Settings settings, ILogger<BackupSch
         {
             try
             {
-                var (baseDue, testDue) = await backups.DueAsync(DateTime.Now, stoppingToken).ConfigureAwait(false);
-                if (baseDue)
+                var r = await backups.RunScheduledAsync(DateTime.Now, stoppingToken).ConfigureAwait(false);
+                if (r is not null)
                 {
-                    var r = await backups.RunBaseAsync(stoppingToken).ConfigureAwait(false);
                     if (r.Ok)
                     {
                         Log.Done(log, r.Summary);
                     }
-                }
-                else if (testDue)
-                {
-                    var r = await backups.RestoreTestAsync(stoppingToken).ConfigureAwait(false);
-                    if (r.Ok)
+                    if (r.Kind == Backups.RestoreTestKind)
                     {
-                        Log.Done(log, r.Summary);
+                        await MailRestoreTestAsync(r, stoppingToken).ConfigureAwait(false);
                     }
-                    await MailRestoreTestAsync(r, stoppingToken).ConfigureAwait(false);
                 }
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -422,7 +416,7 @@ public sealed class HealthMonitor
     public HealthMonitor(Settings s)
     {
         _s = s;
-        _eval = new HealthEvaluator(s.Health, s.Backup.Enabled);
+        _eval = new HealthEvaluator(s.Health, s.Backup.Enabled, s.Backup.RestoreTest, s.Backup.TimeLimitMinutes);
         _state = Load(s.HealthFile);
     }
 

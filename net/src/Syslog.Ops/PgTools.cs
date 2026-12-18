@@ -198,32 +198,46 @@ public static class PgTools
                 }
             }
         }
-        p.OutputDataReceived += (_, e) => Add(e.Data);
-        p.ErrorDataReceived += (_, e) => Add(e.Data);
+        var exited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stdoutClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var stderrClosed = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        p.EnableRaisingEvents = true;
+        p.Exited += (_, _) => exited.TrySetResult();
+        p.OutputDataReceived += (_, e) => { Add(e.Data); if (e.Data is null) stdoutClosed.TrySetResult(); };
+        p.ErrorDataReceived += (_, e) => { Add(e.Data); if (e.Data is null) stderrClosed.TrySetResult(); };
         p.Start();
         p.BeginOutputReadLine();
         p.BeginErrorReadLine();
+        if (p.HasExited) exited.TrySetResult();
         using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
         limit.CancelAfter(timeout);
         try
         {
-            await p.WaitForExitAsync(limit.Token).ConfigureAwait(false);
+            // Wait for the actual launcher process, not EOF on inherited child-process pipes.
+            await exited.Task.WaitAsync(limit.Token).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
-            try
+            if (!p.HasExited)
             {
-                p.Kill(entireProcessTree: true);
-            }
-            catch (InvalidOperationException)
-            {
-                // already gone
+                try
+                {
+                    p.Kill(entireProcessTree: true);
+                }
+                catch (InvalidOperationException)
+                {
+                    // already gone
+                }
+                await exited.Task.WaitAsync(TimeSpan.FromSeconds(10), CancellationToken.None).ConfigureAwait(false);
             }
             ct.ThrowIfCancellationRequested();
-            return new ToolResult(-1, output.ToString(), TimedOut: true);
+            lock (output) return new ToolResult(-1, output.ToString(), TimedOut: true);
         }
-        p.WaitForExit();   // flush the output events
-        return new ToolResult(p.ExitCode, output.ToString(), TimedOut: false);
+
+        // A detached server may retain the redirected handles. Give normal commands time to
+        // flush their tail, but never wait indefinitely for EOF from a long-lived descendant.
+        await Task.WhenAny(Task.WhenAll(stdoutClosed.Task, stderrClosed.Task), Task.Delay(TimeSpan.FromSeconds(2), CancellationToken.None)).ConfigureAwait(false);
+        lock (output) return new ToolResult(p.ExitCode, output.ToString(), TimedOut: false);
     }
 }
 

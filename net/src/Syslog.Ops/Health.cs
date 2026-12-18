@@ -44,6 +44,9 @@ public sealed record Problem(string Key, string Text)
         "dropped" => "Messages DROPPED",
         "archive_off" => "WAL archiving is off",
         "archive_failing" => "WAL archiving failing",
+        "backup_state_unknown" => "Backup health unknown",
+        "backup_missing" => "No verified base backup",
+        "backup_running_stale" => "Backup operation exceeded its time limit",
         "backup_failed" => "Backup failing",
         "backup_old" => "No recent backup",
         "restore_test_failed" => "Restore test FAILED",
@@ -99,7 +102,7 @@ public sealed record DbFacts(
     bool ArchiveOn, long ArchiveFailed, string? LastFailedWal, DateTime? LastFailedAt, DateTime? LastArchivedAt,
     DateTime? LastBaseDone, string? LastBaseError, DateTime? LastBaseFailedAt,
     DateTime? LastRestoreDone, string? LastRestoreError, DateTime? LastRestoreFailedAt, DateTime? FirstBaseDone,
-    string? DataDirectory);
+    string? DataDirectory, DateTime? OldestRunningAt = null);
 
 /// <summary>Free space on one disk that Witness or PostgreSQL writes to.</summary>
 public sealed record DiskFacts(string Label, string Root, long Free, long Total);
@@ -108,7 +111,7 @@ public sealed record DiskFacts(string Label, string Root, long Free, long Total)
 /// Turns facts into problems. Keeps what it needs between checks (when the database went down,
 /// when the received counter last moved), so a short blip does not raise an alert.
 /// </summary>
-public sealed class HealthEvaluator(HealthSettings s, bool backupsEnabled)
+public sealed class HealthEvaluator(HealthSettings s, bool backupsEnabled, bool restoreTestsEnabled = true, int jobLimitMinutes = 240)
 {
     private DateTime? _dbDownSince;
     private DateTime? _spoolSince;
@@ -189,6 +192,10 @@ public sealed class HealthEvaluator(HealthSettings s, bool backupsEnabled)
         }
 
         // Archiving and backups (from the database)
+        if (backupsEnabled && (!dbReachable || db is null))
+        {
+            p.Add(new("backup_state_unknown", "Cannot read PostgreSQL backup history or archiver statistics. Backup health is unknown."));
+        }
         if (backupsEnabled && dbReachable && db is not null)
         {
             if (!db.ArchiveOn)
@@ -200,11 +207,19 @@ public sealed class HealthEvaluator(HealthSettings s, bool backupsEnabled)
                 p.Add(new("archive_failing", $"WAL archiving is failing (last failure {f.ToLocalTime():yyyy-MM-dd HH:mm} on {db.LastFailedWal}). " +
                                              "PostgreSQL keeps the WAL until it succeeds, so its disk will fill: check the backup folder and its permissions."));
             }
+            if (db.OldestRunningAt is { } started && nowUtc - started > TimeSpan.FromMinutes(Math.Max(1, jobLimitMinutes) + 5))
+            {
+                p.Add(new("backup_running_stale", $"A backup/restore record has been running for {Ago(nowUtc - started)}; inspect the job log."));
+            }
             if (db.LastBaseDone is null)
             {
                 if (db.LastBaseFailedAt is not null)
                 {
                     p.Add(new("backup_failed", $"No base backup has succeeded yet. Last error: {db.LastBaseError}"));
+                }
+                else
+                {
+                    p.Add(new("backup_missing", "No successful base backup has been recorded yet."));
                 }
             }
             else if (nowUtc - db.LastBaseDone.Value > TimeSpan.FromHours(s.BackupMaxAgeHours))
@@ -212,11 +227,11 @@ public sealed class HealthEvaluator(HealthSettings s, bool backupsEnabled)
                 p.Add(new("backup_old", $"The newest good base backup is {Ago(nowUtc - db.LastBaseDone.Value)} old." +
                                         (db.LastBaseFailedAt > db.LastBaseDone ? $" Last error: {db.LastBaseError}" : "")));
             }
-            if (db.LastRestoreFailedAt is { } rf && (db.LastRestoreDone is null || rf > db.LastRestoreDone))
+            if (restoreTestsEnabled && db.LastRestoreFailedAt is { } rf && (db.LastRestoreDone is null || rf > db.LastRestoreDone))
             {
                 p.Add(new("restore_test_failed", $"The last restore test FAILED ({rf.ToLocalTime():yyyy-MM-dd HH:mm}): {db.LastRestoreError}"));
             }
-            else if (db.FirstBaseDone is { } first && nowUtc - first > TimeSpan.FromDays(s.RestoreTestMaxAgeDays)
+            else if (restoreTestsEnabled && db.FirstBaseDone is { } first && nowUtc - first > TimeSpan.FromDays(s.RestoreTestMaxAgeDays)
                      && (db.LastRestoreDone is null || nowUtc - db.LastRestoreDone.Value > TimeSpan.FromDays(s.RestoreTestMaxAgeDays)))
             {
                 p.Add(new("restore_test_old", $"No restore test has passed in the last {s.RestoreTestMaxAgeDays} days."));
@@ -240,7 +255,8 @@ public sealed class HealthEvaluator(HealthSettings s, bool backupsEnabled)
                    (SELECT error FROM syslog.backup_runs WHERE kind='restore_test' AND status='failed' ORDER BY id DESC LIMIT 1),
                    (SELECT max(started_at) FROM syslog.backup_runs WHERE kind='restore_test' AND status='failed'),
                    (SELECT min(finished_at) FROM syslog.backup_runs WHERE kind='base' AND status='done'),
-                   CASE WHEN pg_has_role('pg_read_all_settings', 'MEMBER') THEN current_setting('data_directory') END
+                   CASE WHEN pg_has_role('pg_read_all_settings', 'MEMBER') THEN current_setting('data_directory') END,
+                   (SELECT min(started_at) FROM syslog.backup_runs WHERE status='running')
               FROM pg_stat_archiver a
             """, c);
         await using var rd = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
@@ -250,7 +266,7 @@ public sealed class HealthEvaluator(HealthSettings s, bool backupsEnabled)
         }
         DateTime? T(int i) => rd.IsDBNull(i) ? null : rd.GetDateTime(i);
         string? S(int i) => rd.IsDBNull(i) ? null : rd.GetString(i);
-        return new DbFacts(rd.GetBoolean(0), rd.GetInt64(1), S(2), T(3), T(4), T(5), S(6), T(7), T(8), S(9), T(10), T(11), S(12));
+        return new DbFacts(rd.GetBoolean(0), rd.GetInt64(1), S(2), T(3), T(4), T(5), S(6), T(7), T(8), S(9), T(10), T(11), S(12), T(13));
     }
 }
 

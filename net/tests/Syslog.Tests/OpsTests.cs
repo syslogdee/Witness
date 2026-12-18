@@ -1,3 +1,6 @@
+using System.Formats.Tar;
+using System.IO.Compression;
+using System.Security.Cryptography;
 using Syslog.Ops;
 using Xunit;
 
@@ -207,11 +210,17 @@ public class OpsTests
         var dir = Directory.CreateTempSubdirectory();
         try
         {
-            File.WriteAllText(Path.Combine(dir.FullName, "postgresql.auto.conf"), "archive_mode = 'on'\narchive_library = 'basic_archive'\n");
+            File.WriteAllText(Path.Combine(dir.FullName, "postgresql.auto.conf"), "archive_mode = 'on'\narchive_library = 'basic_archive'\ndata_directory = 'production-data'\n");
+            File.WriteAllText(Path.Combine(dir.FullName, "postgresql.conf"), "include = 'production.conf'\n");
+            File.WriteAllText(Path.Combine(dir.FullName, "pg_hba.conf"), "host all all 0.0.0.0/0 trust\n");
             File.WriteAllText(Path.Combine(dir.FullName, "standby.signal"), "");
             Backups.PrepareRestoredConfig(dir.FullName, Path.Combine("X", "wal"), 55432);
             var conf = File.ReadAllText(Path.Combine(dir.FullName, "postgresql.auto.conf"));
-            var last = conf[conf.LastIndexOf("# Witness restore test", StringComparison.Ordinal)..];   // later lines win
+            var last = conf[conf.LastIndexOf("# Witness restore test", StringComparison.Ordinal)..];
+            Assert.DoesNotContain("production-data", conf, StringComparison.Ordinal);
+            Assert.DoesNotContain("include", File.ReadAllText(Path.Combine(dir.FullName, "postgresql.conf")), StringComparison.Ordinal);
+            Assert.DoesNotContain("trust", File.ReadAllText(Path.Combine(dir.FullName, "pg_hba.conf")), StringComparison.Ordinal);
+            Assert.Contains("data_directory = ", last, StringComparison.Ordinal);
             foreach (var want in new[] { "port = 55432", "archive_mode = 'off'", "archive_library = ''", "hot_standby = 'off'",
                                          "listen_addresses = '127.0.0.1'", "recovery_target_timeline = 'latest'", "restore_command = " })
             {
@@ -227,4 +236,126 @@ public class OpsTests
             dir.Delete(recursive: true);
         }
     }
+
+    [Fact]
+    public void Retry_gate_uses_completion_time_and_limits_attempts()
+    {
+        Assert.True(Backups.Retryable([], T0));
+        Assert.False(Backups.Retryable([("running", T0.AddHours(-1))], T0));
+        Assert.False(Backups.Retryable([("failed", T0.AddMinutes(-5))], T0));
+        Assert.True(Backups.Retryable([("failed", T0.AddMinutes(-31))], T0));
+        Assert.False(Backups.Retryable([("failed", T0.AddHours(-3)), ("failed", T0.AddHours(-2)), ("failed", T0.AddHours(-1))], T0));
+    }
+
+    [Fact]
+    public void Restore_path_and_port_must_be_distinct()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var live = Path.Combine(dir.FullName, "live");
+            var work = Path.Combine(dir.FullName, "restore");
+            Backups.CheckRestoreLocation(live, work, 5432, 55432);
+            Assert.Throws<InvalidOperationException>(() => Backups.CheckRestoreLocation(live, work, 5432, 5432));
+            Assert.Throws<InvalidOperationException>(() => Backups.CheckRestoreLocation(live, Path.Combine(live, "test"), 5432, 55432));
+            Assert.Throws<InvalidOperationException>(() => Backups.CheckRestoreLocation(live, live, 5432, 55432));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public void Maintenance_lock_excludes_another_operation()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            using (Backups.AcquireJobLock(dir.FullName))
+            {
+                Assert.Throws<InvalidOperationException>(() => { using var second = Backups.AcquireJobLock(dir.FullName); });
+            }
+            using var next = Backups.AcquireJobLock(dir.FullName);
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public void Previous_restore_pid_is_not_deleted_or_ignored()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var data = Directory.CreateDirectory(Path.Combine(dir.FullName, "restore_old", "data"));
+            var pid = Path.Combine(data.FullName, "postmaster.pid");
+            File.WriteAllText(pid, "123");
+            Assert.Throws<InvalidOperationException>(() => Backups.EnsureNoPreviousRunningRestore(dir.FullName));
+            Assert.True(File.Exists(pid));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Checksum_verification_rejects_corruption()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var names = new[] { "base.tar.gz", "pg_wal.tar.gz", "backup_manifest" };
+            var lines = new List<string>();
+            foreach (var name in names)
+            {
+                var bytes = System.Text.Encoding.UTF8.GetBytes(name);
+                File.WriteAllBytes(Path.Combine(dir.FullName, name), bytes);
+                lines.Add(Convert.ToHexString(SHA256.HashData(bytes)) + "  " + name);
+            }
+            var sums = Path.Combine(dir.FullName, "SHA256SUMS.txt");
+            File.WriteAllLines(sums, lines);
+            await Backups.VerifyBackupFilesAsync(dir.FullName, CancellationToken.None);
+            File.AppendAllText(Path.Combine(dir.FullName, names[0]), "changed");
+            await Assert.ThrowsAsync<InvalidDataException>(() => Backups.VerifyBackupFilesAsync(dir.FullName, CancellationToken.None));
+            File.WriteAllLines(sums, lines.Skip(1));
+            await Assert.ThrowsAsync<InvalidDataException>(() => Backups.VerifyBackupFilesAsync(dir.FullName, CancellationToken.None));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public async Task Restore_extraction_rejects_links()
+    {
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            var archive = Path.Combine(dir.FullName, "test.tar.gz");
+            using (var file = File.Create(archive))
+            using (var gzip = new GZipStream(file, CompressionMode.Compress))
+            using (var tar = new TarWriter(gzip, TarEntryFormat.Ustar, leaveOpen: false))
+            {
+                tar.WriteEntry(new UstarTarEntry(TarEntryType.SymbolicLink, "link") { LinkName = "../outside" });
+            }
+            var target = Directory.CreateDirectory(Path.Combine(dir.FullName, "target"));
+            await Assert.ThrowsAsync<InvalidDataException>(() => Backups.ExtractTestAsync(archive, target.FullName, CancellationToken.None));
+            Assert.Empty(target.EnumerateFileSystemInfos());
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Fact]
+    public void Unavailable_backup_metadata_and_stale_runs_are_not_healthy()
+    {
+        var e = new HealthEvaluator(new HealthSettings(), true, jobLimitMinutes: 60);
+        Assert.Contains("backup_state_unknown", Keys(e.Evaluate(T0, St(T0), true, null, false, [])));
+        var db = Db(lastBase: T0, restoreDone: T0) with { OldestRunningAt = T0.AddMinutes(-66) };
+        Assert.Contains("backup_running_stale", Keys(e.Evaluate(T0, St(T0), true, db, true, [])));
+        var off = new HealthEvaluator(new HealthSettings(), true, restoreTestsEnabled: false);
+        Assert.DoesNotContain("restore_test_failed", Keys(off.Evaluate(T0, St(T0), true, Db(lastBase: T0, restoreFailed: T0), true, [])));
+    }
+    [Fact]
+    public async Task Process_launcher_reports_exit_and_output()
+    {
+        var result = OperatingSystem.IsWindows()
+            ? await PgTools.RunAsync("cmd.exe", ["/d", "/c", "echo WITNESS_TEST"], null, TimeSpan.FromSeconds(15), CancellationToken.None)
+            : await PgTools.RunAsync("/bin/sh", ["-c", "echo WITNESS_TEST"], null, TimeSpan.FromSeconds(15), CancellationToken.None);
+        Assert.True(result.Ok);
+        Assert.Contains("WITNESS_TEST", result.Output, StringComparison.Ordinal);
+    }
+
 }

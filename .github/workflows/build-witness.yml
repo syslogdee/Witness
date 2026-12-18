@@ -1,0 +1,34 @@
+name: Build Witness Windows candidate
+
+on:
+  workflow_dispatch:
+  # Build only the isolated maintenance branch before any merge to main.
+  push:
+    branches: [maintenance/restore-reliability]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build, test and package
+        shell: pwsh
+        run: ./net/build-release.ps1
+      - name: Upload candidate (not a published release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: witness-windows-candidate
+          path: |
+            net/artifacts/witness_*.zip
+            net/artifacts/witness_*.zip.sha256
+          if-no-files-found: error
