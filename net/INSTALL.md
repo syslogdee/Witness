@@ -56,6 +56,10 @@ for (up to 14 days back) and last week's packet, and e-mails them.
 
 ## Fixed in 0.18.5: backup and restore-test reliability
 
+The revised 0.18.5 build checks the configured restore port, PID files and active
+backup commands rather than refusing all pg_ctl processes. PostgreSQL's own
+Windows service normally uses pg_ctl runservice and must stay running.
+
 - Isolated temporary PostgreSQL configuration, explicit data path/port and verification
   before querying the restored database; backup checksums verified before extraction.
 - Bounded launcher waits, restore job deadline, progress stages, terminal run status and

@@ -656,6 +656,15 @@ public sealed partial class Backups(string dbConnection, BackupSettings settings
         }
     }
 
+    /// <summary>Refuse an upgrade while the configured restore endpoint is in use, without
+    /// mistaking a normal pg_ctl runservice supervisor for an active restore.</summary>
+    public static void EnsureRestorePortNotListening(int port)
+    {
+        if (System.Net.NetworkInformation.IPGlobalProperties.GetIPGlobalProperties()
+            .GetActiveTcpListeners().Any(endpoint => endpoint.Port == port))
+            throw new InvalidOperationException($"Restore-test port {port} is listening; verify the server's identity and finish the operation before upgrading.");
+    }
+
     public static void EnsureNoPreviousRunningRestore(string directory)
     {
         if (!System.IO.Directory.Exists(directory)) return;

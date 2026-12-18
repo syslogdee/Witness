@@ -294,6 +294,15 @@ public class OpsTests
     }
 
     [Fact]
+    public void Upgrade_refuses_a_listening_restore_port()
+    {
+        using var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        var port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        Assert.Throws<InvalidOperationException>(() => Backups.EnsureRestorePortNotListening(port));
+    }
+
+    [Fact]
     public async Task Checksum_verification_rejects_corruption()
     {
         var dir = Directory.CreateTempSubdirectory();

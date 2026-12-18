@@ -18,6 +18,8 @@ Reported behavior: a restore reaches PostgreSQL "ready to accept connections" an
 
 ## Release build and upgrade changes (second development pass)
 
+- Revised 0.18.5 fixes an upgrade preflight false positive: the live PostgreSQL Windows service may use pg_ctl runservice. Instead of checking every pg_ctl process name, require the configured restore port to be free, retain PID-file checks, and check for active backup/Witness processes. Never stop the live PostgreSQL service to satisfy this guard.
+
 - Version metadata and INSTALL.md now refer to 0.18.5.
 - New `net/build-release.ps1` builds on Windows, requires a .NET 10 SDK, Node.js/npm and the approved locked dependency feeds. It generates the self-contained server and notifier, UI, schema, collectors, watchlist, golden corpus, checksum file and ZIP. No production data belongs in the source checkout.
 - Optional manually triggered GitHub Actions workflow (also runs on pushes to the isolated maintenance/restore-reliability branch so the first build does not require a merge to main): `.github/workflows/build-witness.yml`. It uploads an artifact to the workflow run only, not a GitHub release or production target. It is unexecuted here.

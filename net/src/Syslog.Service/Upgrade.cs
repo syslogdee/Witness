@@ -130,7 +130,10 @@ public static class Upgrade
                 maintenance = Backups.AcquireJobLock(settings.Backup.Directory);
             Backups.EnsureNoPreviousRunningRestore(settings.Backup.RestoreDir);
             EnsureNoOtherProcess("pg_basebackup");
-            EnsureNoOtherProcess("pg_ctl");
+            // pg_ctl runservice is the normal supervisor of the live Windows PostgreSQL service.
+            // Check the restore endpoint instead of blocking every pg_ctl process.
+            if (settings.Backup.Enabled || Directory.Exists(settings.Backup.RestoreDir))
+                Backups.EnsureRestorePortNotListening(settings.Backup.RestoreTestPort);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
         {
@@ -166,7 +169,10 @@ public static class Upgrade
         {
             EnsureNoOtherProcess("SyslogServer");
             EnsureNoOtherProcess("pg_basebackup");
-            EnsureNoOtherProcess("pg_ctl");
+            // pg_ctl runservice is the normal supervisor of the live Windows PostgreSQL service.
+            // Check the restore endpoint instead of blocking every pg_ctl process.
+            if (settings.Backup.Enabled || Directory.Exists(settings.Backup.RestoreDir))
+                Backups.EnsureRestorePortNotListening(settings.Backup.RestoreTestPort);
             Backups.EnsureNoPreviousRunningRestore(settings.Backup.RestoreDir);
         }
         catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
