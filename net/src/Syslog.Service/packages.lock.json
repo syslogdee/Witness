@@ -24,9 +24,9 @@
       },
       "Microsoft.NET.ILLink.Tasks": {
         "type": "Direct",
-        "requested": "[10.0.15, )",
-        "resolved": "10.0.15",
-        "contentHash": "qEJwxr8bM3gwRwmEH1rnzeDfSu1LamhO/fickIUULUdBCpLhk16kIQhsaxPvSkXuwPceqrfLaOW/o4KGrGrk6Q=="
+        "requested": "[10.0.16, )",
+        "resolved": "10.0.16",
+        "contentHash": "Q9Ipt6b/cL2Kf6bxu432xjUUccvzBcsUq/4Ki8a+ZcDvs2Vz4U4jmVzt/iOKfFooEXmiLS4NQPgp/GmOny8y/Q=="
       },
       "Serilog.Extensions.Hosting": {
         "type": "Direct",
@@ -463,15 +463,16 @@
           "HotChocolate.Authorization": "[15.1.22, )",
           "HotChocolate.Subscriptions.InMemory": "[15.1.22, )",
           "Microsoft.AspNetCore.Authentication.JwtBearer": "[10.0.0, )",
-          "Syslog.Core": "[0.7.0, )",
-          "Syslog.Routing": "[0.7.0, )",
+          "Syslog.Core": "[0.18.5, )",
+          "Syslog.Ops": "[0.18.5, )",
+          "Syslog.Routing": "[0.18.5, )",
           "System.IdentityModel.Tokens.Jwt": "[8.14.0, )"
         }
       },
       "syslog.collector": {
         "type": "Project",
         "dependencies": {
-          "Syslog.Core": "[0.7.0, )"
+          "Syslog.Core": "[0.18.5, )"
         }
       },
       "syslog.core": {
@@ -481,7 +482,7 @@
         "type": "Project",
         "dependencies": {
           "Npgsql": "[10.0.4, )",
-          "Syslog.Reports": "[0.7.0, )"
+          "Syslog.Reports": "[0.18.5, )"
         }
       },
       "syslog.reports": {
@@ -489,28 +490,28 @@
         "dependencies": {
           "MailKit": "[4.18.2, )",
           "Npgsql": "[10.0.4, )",
-          "Syslog.Core": "[0.7.0, )"
+          "Syslog.Core": "[0.18.5, )"
         }
       },
       "syslog.routing": {
         "type": "Project",
         "dependencies": {
-          "Syslog.Core": "[0.7.0, )",
-          "Syslog.Reports": "[0.7.0, )"
+          "Syslog.Core": "[0.18.5, )",
+          "Syslog.Reports": "[0.18.5, )"
         }
       },
       "syslog.storage": {
         "type": "Project",
         "dependencies": {
           "Npgsql": "[10.0.4, )",
-          "Syslog.Core": "[0.7.0, )",
-          "Syslog.Routing": "[0.7.0, )"
+          "Syslog.Core": "[0.18.5, )",
+          "Syslog.Routing": "[0.18.5, )"
         }
       },
       "syslog.verify": {
         "type": "Project",
         "dependencies": {
-          "Syslog.Storage": "[0.7.0, )"
+          "Syslog.Storage": "[0.18.5, )"
         }
       },
       "HotChocolate.AspNetCore": {
