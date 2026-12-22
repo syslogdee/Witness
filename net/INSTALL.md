@@ -1,13 +1,13 @@
 # Witness: installing beside the production server
 
-Release 0.18.5. The new server runs on the SAME machine as the current
+Release 0.18.6. The new server runs on the SAME machine as the current
 (production) syslog server until cutover, on its own ports, so the two never
 compete: the current server keeps UDP 514; the new one uses UDP 5514 and
 TCP 5468. Everything is one program, `SyslogServer.exe`, plus PostgreSQL.
 
 ## Upgrading (the production server today): one command
 
-0.18.5 includes the backup and restore reliability changes below, plus everything since 0.3.1: the web console (an overview page, alerts
+0.18.6 includes the dashboard performance improvements and the 0.18.5 backup and restore reliability changes below, plus everything since 0.3.1: the web console (an overview page, alerts
 with desktop notifications, reports with sign-off, search, senders, the
 watchlist with a rule tester, live messages, rules, users, settings, system log,
 over https), real-time alerts (e-mail within seconds, and
@@ -16,14 +16,14 @@ copy-ready logbook entry and one logbook line per incident), failed-login bursts
 lockouts and correlations, review sign-off, backups with a weekly restore test,
 health alerts, host names, and per-host daily log files. Collection is unchanged.
 
-1. Right-click `witness_0.18.5.zip`, Extract All, and type `C:\` as the
-   destination. That gives `C:\witness_0.18.5\SyslogServer.exe`.
+1. Right-click `witness_0.18.6.zip`, Extract All, and type `C:\` as the
+   destination. That gives `C:\witness_0.18.6\SyslogServer.exe`.
 2. PowerShell **as administrator**:
 
-       cd C:\witness_0.18.5
+       cd C:\witness_0.18.6
        .\SyslogServer.exe upgrade
 
-   (Afterwards `C:\witness_0.18.5` can be deleted; the program runs from `C:\SyslogV2`.)
+   (Afterwards `C:\witness_0.18.6` can be deleted; the program runs from `C:\SyslogV2`.)
 
 Use only a release that has passed build, lab restore and upgrade validation. Check the
 downloaded ZIP hash before transfer and again on the destination, against the approved
@@ -53,6 +53,19 @@ there and says why; nothing after that step is done.
 
 Within a few minutes of starting, Witness makes the daily reports it has data
 for (up to 14 days back) and last week's packet, and e-mails them.
+
+## Improved in 0.18.6: dashboard responsiveness and diagnostics
+
+- The GraphQL execution budget defaults to 300 seconds rather than 30 seconds.
+  Set `Api:ExecutionTimeoutSeconds` (30–600 seconds) to override it, then restart
+  Witness. Individual database commands still have their own timeouts.
+- The Overview counts messages for the last five minutes and hour in a single
+  scan. Sender cache timestamps respect the hour boundary and completed history refresh.
+- Slow or unsuccessful dashboard query stages are logged to the existing
+  `service-*.log` files under `Log:Directory`. Look for `Dashboard stage`.
+  Log entries contain stage names, elapsed milliseconds and outcome, not message contents.
+- The Overview avoids overlapping refreshes and marks the displayed snapshot
+  when a refresh fails. No database schema changes are needed for these improvements.
 
 ## Fixed in 0.18.5: backup and restore-test reliability
 
@@ -566,8 +579,8 @@ and in `pg_hba.conf` keep only the `127.0.0.1/32` and `::1/128` lines
 (This section is for a first installation only. To upgrade an installed Witness,
 do not copy files: use the upgrade command at the top of this file.)
 
-Unzip `witness_0.18.5.zip` anywhere. It contains one folder,
-`witness_0.18.5`. Copy **the contents of that folder** into `C:\SyslogV2`,
+Unzip `witness_0.18.6.zip` anywhere. It contains one folder,
+`witness_0.18.6`. Copy **the contents of that folder** into `C:\SyslogV2`,
 so that you have `C:\SyslogV2\SyslogServer.exe` (not one folder deeper).
 
 Upgrading from 0.3.0: copy the new files over the old ones, but keep your

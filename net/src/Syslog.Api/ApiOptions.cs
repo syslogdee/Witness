@@ -52,6 +52,11 @@ public sealed class ApiOptions
     /// <summary>A console session can be extended ("stay signed in") up to this many hours after the password was given.</summary>
     public int SessionHours { get; set; } = 12;
 
+    /// <summary>Overall GraphQL execution budget, in seconds. Individual SQL commands keep their own limits.</summary>
+    public int ExecutionTimeoutSeconds { get; set; } = 300;
+
+    internal TimeSpan ExecutionTimeout => TimeSpan.FromSeconds(Math.Clamp(ExecutionTimeoutSeconds, 30, 600));
+
     /// <summary>Message page size cap for queries.</summary>
     public int MaxPageSize { get; set; } = 500;
 

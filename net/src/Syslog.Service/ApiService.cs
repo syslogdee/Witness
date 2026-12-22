@@ -39,6 +39,7 @@ public sealed partial class ApiService(Settings settings, ILogger<ApiService> lo
                 RoutingEnabled = settings.Routing.Enabled,
                 SettingsJson = () => System.Text.Json.JsonSerializer.Serialize(settings),
                 Certificate = cert,
+                PerformanceLogger = log,
             };
             app = ApiHost.Build([], o, cs, routes, settings.DataDirectory, cert, ctx);
             await app.StartAsync(stoppingToken).ConfigureAwait(false);

@@ -117,7 +117,10 @@ public static class ApiHost
             .AddSubscriptionType<Subscription>()
             .AddInMemorySubscriptions()
             .ModifyRequestOptions(o =>
-                o.IncludeExceptionDetails = builder.Environment.IsDevelopment())
+            {
+                o.IncludeExceptionDetails = builder.Environment.IsDevelopment();
+                o.ExecutionTimeout = options.ExecutionTimeout;
+            })
             .AddAuthorizationCore()
             .AddAuthorizationHandler<DefaultAuthorizationHandler>();
 

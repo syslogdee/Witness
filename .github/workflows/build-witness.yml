@@ -2,9 +2,9 @@ name: Build Witness Windows candidate
 
 on:
   workflow_dispatch:
-  # Build only the isolated maintenance branch before any merge to main.
+  # Build isolated development candidates before any merge to main.
   push:
-    branches: [maintenance/restore-reliability]
+    branches: [maintenance/restore-reliability, development/0.18.6]
 
 permissions:
   contents: read

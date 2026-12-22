@@ -14,6 +14,8 @@ namespace Syslog.Api;
 public sealed record ApiContext(string DataDirectory, string HealthFile, string ReportsDirectory, string CompareDirectory, string Machine)
 {
     public int HealthMaxAgeSeconds { get; init; } = 180;
+    /// <summary>Routes dashboard timing diagnostics to the hosting service log.</summary>
+    public Microsoft.Extensions.Logging.ILogger PerformanceLogger { get; init; } = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
     public string WatchlistFile { get; init; } = Path.Combine(AppContext.BaseDirectory, "watchlist.json");
     public Syslog.Reports.HostSettings Hosts { get; init; } = new();
     /// <summary>The report and e-mail settings the service is using. The same objects, so a change made here takes effect at once.</summary>
@@ -76,14 +78,15 @@ public sealed class ConsoleQueries
         {
             return v;
         }
-        await OverviewGate.WaitAsync(ct).ConfigureAwait(false);
+        await DashboardTiming.WaitAsync(ctx.PerformanceLogger, "overview.cache_wait", OverviewGate, ct).ConfigureAwait(false);
         try
         {
             if (_cached.Value is { } v2 && DateTimeOffset.UtcNow - _cached.At < TimeSpan.FromSeconds(30))
             {
                 return v2;
             }
-            var o = await BuildOverviewAsync(ctx, db.ConnectionString, ct).ConfigureAwait(false);
+            var o = await DashboardTiming.MeasureAsync(ctx.PerformanceLogger, "overview.total",
+                () => BuildOverviewAsync(ctx, db.ConnectionString, ct)).ConfigureAwait(false);
             _cached = (DateTimeOffset.UtcNow, o);
             return o;
         }
@@ -97,13 +100,18 @@ public sealed class ConsoleQueries
     {
         await using var c = new NpgsqlConnection(cs);
         await c.OpenAsync(ct).ConfigureAwait(false);
-        async Task<long> Count(string sql)
+        var (last5, lastHour) = await DashboardTiming.MeasureAsync(ctx.PerformanceLogger, "overview.message_counts", async () =>
         {
-            await using var cmd = new NpgsqlCommand(sql, c) { CommandTimeout = 30 };
-            return Convert.ToInt64(await cmd.ExecuteScalarAsync(ct).ConfigureAwait(false) ?? 0L, CultureInfo.InvariantCulture);
-        }
-        var last5 = await Count("SELECT count(*) FROM syslog.messages WHERE received_at > now() - interval '5 minutes'").ConfigureAwait(false);
-        var lastHour = await Count("SELECT count(*) FROM syslog.messages WHERE received_at > now() - interval '1 hour'").ConfigureAwait(false);
+            // The five-minute range is contained in the one-hour range: count both in a single scan.
+            await using var cmd = new NpgsqlCommand("""
+                SELECT count(*) FILTER (WHERE received_at > now() - interval '5 minutes'), count(*)
+                  FROM syslog.messages
+                 WHERE received_at > now() - interval '1 hour'
+                """, c) { CommandTimeout = 30 };
+            await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
+            await r.ReadAsync(ct).ConfigureAwait(false);
+            return (r.GetInt64(0), r.GetInt64(1));
+        }).ConfigureAwait(false);
 
         // Senders by their own habit (shared with the Senders page), and the last 48 hours in total.
         var stats = await SenderData.GetAsync(cs, ctx, 7, ct).ConfigureAwait(false);
@@ -118,18 +126,18 @@ public sealed class ConsoleQueries
         var hourlyFrom = stats.Count > 0 ? stats[0].HourlyFrom.AddHours(stats[0].Hourly.Length - 48)
             : DateTimeOffset.FromUnixTimeSeconds((DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 3600 - 47) * 3600);
         var overdue = stats.Where(x => x.Status == "overdue").OrderByDescending(x => x.SilentHours).ToList();
-        var alerts = await AlertsCoreAsync(c, true, 5, null, ct).ConfigureAwait(false);
-        var open = await SafeCount(c, "SELECT count(*) FROM syslog.alerts WHERE acknowledged_at IS NULL", ct).ConfigureAwait(false);
-        var openHigh = await SafeCount(c, "SELECT count(*) FROM syslog.alerts WHERE acknowledged_at IS NULL AND severity = 'high'", ct).ConfigureAwait(false);
-        var backup = await LastRunAsync(c, "base", ct).ConfigureAwait(false);
-        var restore = await LastRunAsync(c, "restore_test", ct).ConfigureAwait(false);
-        var daily = await LastReportAsync(c, "daily", ct).ConfigureAwait(false);
-        var weekly = await LastReportAsync(c, "weekly", ct).ConfigureAwait(false);
-        var unsigned = await SafeCount(c, """
+        var alerts = await DashboardTiming.MeasureAsync(ctx.PerformanceLogger, "overview.alerts_recent", () => AlertsCoreAsync(c, true, 5, null, ct)).ConfigureAwait(false);
+        var open = await DashboardTiming.MeasureAsync(ctx.PerformanceLogger, "overview.alerts_open", () => SafeCount(c, "SELECT count(*) FROM syslog.alerts WHERE acknowledged_at IS NULL", ct)).ConfigureAwait(false);
+        var openHigh = await DashboardTiming.MeasureAsync(ctx.PerformanceLogger, "overview.alerts_high", () => SafeCount(c, "SELECT count(*) FROM syslog.alerts WHERE acknowledged_at IS NULL AND severity = 'high'", ct)).ConfigureAwait(false);
+        var backup = await DashboardTiming.MeasureAsync(ctx.PerformanceLogger, "overview.backup", () => LastRunAsync(c, "base", ct)).ConfigureAwait(false);
+        var restore = await DashboardTiming.MeasureAsync(ctx.PerformanceLogger, "overview.restore", () => LastRunAsync(c, "restore_test", ct)).ConfigureAwait(false);
+        var daily = await DashboardTiming.MeasureAsync(ctx.PerformanceLogger, "overview.report_daily", () => LastReportAsync(c, "daily", ct)).ConfigureAwait(false);
+        var weekly = await DashboardTiming.MeasureAsync(ctx.PerformanceLogger, "overview.report_weekly", () => LastReportAsync(c, "weekly", ct)).ConfigureAwait(false);
+        var unsigned = await DashboardTiming.MeasureAsync(ctx.PerformanceLogger, "overview.unsigned_reports", () => SafeCount(c, """
             SELECT count(*) FROM syslog.report_runs r
              WHERE r.job = 'weekly' AND r.status = 'done' AND r.period_start > now() - interval '70 days'
                AND NOT EXISTS (SELECT 1 FROM syslog.report_reviews v WHERE v.job = 'weekly' AND v.period_start = r.period_start::date)
-            """, ct).ConfigureAwait(false);
+            """, ct)).ConfigureAwait(false);
         return new OverviewDto(ctx.Machine, DateTimeOffset.UtcNow, ReadHealth(ctx.HealthFile, DateTimeOffset.UtcNow, ctx.HealthMaxAgeSeconds), last5, lastHour, hourly[24..].Sum(),
                                stats.Count(x => x.Hourly[^24..].Any(n => n > 0)), overdue.Count, stats.Count(x => x.Status == "stopped"),
                                overdue.Take(8).Select(x => SenderSummaryDto.From(x, 7)).ToList(), hourly, hourlyFrom,

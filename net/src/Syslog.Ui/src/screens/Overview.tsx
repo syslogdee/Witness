@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { gql } from "../api/client";
 import { ago, ALERT_FIELDS, SENDER_FIELDS, senderNote, type Overview as OverviewData, type Run } from "../api/types";
 import { StateSlot } from "../components/StateSlot";
@@ -30,14 +30,22 @@ export function Overview({ onNavigate }: { onNavigate: (s: Screen) => void }) {
   const [error, setError] = useState<string | null>(null);
   const [since, setSince] = useState<Since | null>(null);
   const [healthOpen, setHealthOpen] = useState(false);
+  const inFlight = useRef(false);
+  const [refreshing, setRefreshing] = useState(false);
 
   async function load() {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setRefreshing(true);
     try {
       const r = await gql<{ overview: OverviewData }>(Q);
       setD(r.overview);
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load the overview");
+    } finally {
+      inFlight.current = false;
+      setRefreshing(false);
     }
   }
   useEffect(() => {
@@ -68,8 +76,9 @@ export function Overview({ onNavigate }: { onNavigate: (s: Screen) => void }) {
         <span className="text-dim text-[12px]">updated {tm(d.at)} · refreshes every minute</span>
         <span className="flex-1" />
         <button className="btn" onClick={() => onNavigate("wall")} title="A full-screen view for a monitor on the wall">Wall display</button>
-        <button className="btn" onClick={() => void load()}>Refresh</button>
+        <button className="btn" disabled={refreshing} onClick={() => void load()}>{refreshing ? "Refreshing…" : "Refresh"}</button>
       </div>
+      {error && <div role="alert" className="card mb-4 p-3 text-warn">Refresh failed: {error}. Showing the last successful snapshot from {dt(d.at)}.</div>}
 
       {since && (
         <div className="card mb-4 p-3 border-accent/50">

@@ -19,7 +19,7 @@ public static class SenderData
 
     private static readonly SemaphoreSlim Gate = new(1, 1);
     private static readonly Dictionary<int, Baseline> Baselines = [];
-    private static (DateTimeOffset At, Dictionary<string, (long ThisHour, long PrevHour, long Last60, DateTimeOffset Last)>? Value) _recent;
+    private static (DateTimeOffset At, long Hour, Dictionary<string, (long ThisHour, long PrevHour, long Last60, DateTimeOffset Last)>? Value) _recent;
 
     /// <summary>Forget the cached history (after a sender is renamed).</summary>
     public static void Invalidate()
@@ -34,7 +34,7 @@ public static class SenderData
     {
         ArgumentNullException.ThrowIfNull(ctx);
         days = Math.Clamp(days, 7, 31);
-        await Gate.WaitAsync(ct).ConfigureAwait(false);
+        await DashboardTiming.WaitAsync(ctx.PerformanceLogger, "senders.cache_wait", Gate, ct).ConfigureAwait(false);
         try
         {
             var now = DateTimeOffset.UtcNow;
@@ -49,15 +49,20 @@ public static class SenderData
             await c.OpenAsync(ct).ConfigureAwait(false);
             if (b is null || b.FromHour != fromHour || now - b.At > TimeSpan.FromMinutes(5))
             {
-                b = await ReadBaselineAsync(c, days, fromHour, now, ct).ConfigureAwait(false);
+                b = await DashboardTiming.MeasureAsync(ctx.PerformanceLogger, "senders.history",
+                    () => ReadBaselineAsync(c, days, fromHour, ct)).ConfigureAwait(false);
                 lock (Baselines)
                 {
                     Baselines[days] = b;
                 }
             }
-            if (_recent.Value is null || now - _recent.At > TimeSpan.FromSeconds(30))
+            // A long history scan must not make the recent-query timestamp stale before it starts.
+            // Keep the buckets aligned with the baseline hour, and never reuse the previous hour's buckets.
+            var recentAt = DateTimeOffset.UtcNow;
+            if (_recent.Value is null || _recent.Hour != thisHour || recentAt - _recent.At > TimeSpan.FromSeconds(30))
             {
-                _recent = (now, await ReadRecentAsync(c, thisHour, ct).ConfigureAwait(false));
+                _recent = (recentAt, thisHour, await DashboardTiming.MeasureAsync(ctx.PerformanceLogger,
+                    "senders.recent", () => ReadRecentAsync(c, thisHour, ct)).ConfigureAwait(false));
             }
             var recent = _recent.Value!;
             var names = new HostNames(new HostSettings { Aliases = ctx.Hosts.Aliases, ReverseDns = false, StripDomain = ctx.Hosts.StripDomain });
@@ -130,16 +135,17 @@ public static class SenderData
         return (silent > Math.Max(2, 3 * usual) ? "overdue" : "ok", usual, silent);
     }
 
-    private static async Task<Baseline> ReadBaselineAsync(NpgsqlConnection c, int days, long fromHour, DateTimeOffset now, CancellationToken ct)
+    private static async Task<Baseline> ReadBaselineAsync(NpgsqlConnection c, int days, long fromHour, CancellationToken ct)
     {
         var per = new Dictionary<string, (long[] Hourly, Dictionary<string, long> Hosts, DateTimeOffset Last)>();
         await using var cmd = new NpgsqlCommand("""
             SELECT host(source_ip), coalesce(hostname, ''), date_trunc('hour', received_at), count(*), max(received_at)
               FROM syslog.messages
-             WHERE received_at >= @since AND source_ip IS NOT NULL
+             WHERE received_at >= @since AND received_at < @until AND source_ip IS NOT NULL
              GROUP BY 1, 2, 3
             """, c) { CommandTimeout = 180 };
         cmd.Parameters.AddWithValue("since", DateTimeOffset.FromUnixTimeSeconds(fromHour * 3600).UtcDateTime);
+        cmd.Parameters.AddWithValue("until", DateTimeOffset.FromUnixTimeSeconds((fromHour + days * 24) * 3600).UtcDateTime);
         await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
         while (await r.ReadAsync(ct).ConfigureAwait(false))
         {
@@ -162,7 +168,7 @@ public static class SenderData
             }
             per[ip] = (s.Hourly, s.Hosts, last > s.Last ? last : s.Last);
         }
-        return new Baseline(now, days, fromHour, per);
+        return new Baseline(DateTimeOffset.UtcNow, days, fromHour, per);
     }
 
     private static async Task<Dictionary<string, (long, long, long, DateTimeOffset)>> ReadRecentAsync(NpgsqlConnection c, long thisHour, CancellationToken ct)
@@ -175,11 +181,12 @@ public static class SenderData
                    count(*) FILTER (WHERE received_at > now() - interval '1 hour'),
                    max(received_at)
               FROM syslog.messages
-             WHERE received_at >= @prev AND source_ip IS NOT NULL
+             WHERE received_at >= @prev AND received_at < @until AND source_ip IS NOT NULL
              GROUP BY 1
             """, c) { CommandTimeout = 60 };
         cmd.Parameters.AddWithValue("this", DateTimeOffset.FromUnixTimeSeconds(thisHour * 3600).UtcDateTime);
         cmd.Parameters.AddWithValue("prev", DateTimeOffset.FromUnixTimeSeconds((thisHour - 1) * 3600).UtcDateTime);
+        cmd.Parameters.AddWithValue("until", DateTimeOffset.FromUnixTimeSeconds((thisHour + 1) * 3600).UtcDateTime);
         await using var r = await cmd.ExecuteReaderAsync(ct).ConfigureAwait(false);
         while (await r.ReadAsync(ct).ConfigureAwait(false))
         {

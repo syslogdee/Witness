@@ -73,7 +73,7 @@ On the authorized connected Windows build host, with the .NET 10 SDK and Node 22
 
 This builds and tests the solution, publishes both self-contained executables,
 builds the UI, executes the published server's self-test and packages
-`artifacts/witness_0.18.5.zip` with an internal SHA-256 manifest and a separate
+`artifacts/witness_0.18.6.zip` with an internal SHA-256 manifest and a separate
 ZIP hash. The GitHub Actions workflow is an alternative build route (manual trigger
 or push to the isolated maintenance/restore-reliability branch); it does not publish a release. The ZIP requires separate lab
 PostgreSQL and Windows upgrade validation before production promotion.

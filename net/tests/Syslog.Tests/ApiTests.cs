@@ -5,6 +5,28 @@ namespace Syslog.Tests;
 
 public sealed class ApiTests
 {
+    [Theory]
+    [InlineData(-1, 30)]
+    [InlineData(30, 30)]
+    [InlineData(300, 300)]
+    [InlineData(1000, 600)]
+    public void graphql_timeout_is_bounded(int configured, int expected)
+    {
+        Assert.Equal(TimeSpan.FromSeconds(300), new ApiOptions().ExecutionTimeout);
+        Assert.Equal(TimeSpan.FromSeconds(expected), new ApiOptions { ExecutionTimeoutSeconds = configured }.ExecutionTimeout);
+    }
+
+    [Fact]
+    public async Task dashboard_timing_preserves_results_and_cancellation()
+    {
+        var logger = Microsoft.Extensions.Logging.Abstractions.NullLogger.Instance;
+        Assert.Equal(42, await DashboardTiming.MeasureAsync(logger, "test", () => Task.FromResult(42)));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => DashboardTiming.MeasureAsync(logger, "test", () => Task.FromException<int>(new InvalidOperationException())));
+        using var cancelled = new CancellationTokenSource();
+        cancelled.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => DashboardTiming.MeasureAsync(logger, "test", () => Task.FromCanceled<int>(cancelled.Token)));
+    }
+
     [Fact]
     public void empty_filters_produce_no_where_clause()
     {
