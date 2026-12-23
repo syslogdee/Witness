@@ -64,8 +64,11 @@ for (up to 14 days back) and last week's packet, and e-mails them.
 - Slow or unsuccessful dashboard query stages are logged to the existing
   `service-*.log` files under `Log:Directory`. Look for `Dashboard stage`.
   Log entries contain stage names, elapsed milliseconds and outcome, not message contents.
-- The Overview avoids overlapping refreshes and marks the displayed snapshot
-  when a refresh fails. No database schema changes are needed for these improvements.
+- Overview and the wall display request sender history separately. Health, backup,
+  alert and recent message panels can load while the seven-day scan is running.
+  Each section refreshes independently while the screen is open. A failed refresh
+  marks the previous snapshot as stale. The original GraphQL overview field remains
+  available to older clients. No new database migration is required.
 
 ## Fixed in 0.18.5: backup and restore-test reliability
 

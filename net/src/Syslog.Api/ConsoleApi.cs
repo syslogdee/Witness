@@ -50,6 +50,12 @@ public sealed record CutoverDto(int MatchingDays, int Needed, string? LastDay, s
 public sealed record AlertDto(long Id, DateTimeOffset RaisedAt, string RuleId, string Title, string Severity, string? Host, string? Account, string? Source,
                               DateTimeOffset FirstAt, DateTimeOffset LastAt, long Count, string Detail, string? Example, string Nist,
                               DateTimeOffset? AcknowledgedAt, string? AcknowledgedBy, string? AckNote);
+public sealed record DashboardStatusDto(string Machine, DateTimeOffset At, HealthDto Health, long MessagesLast5Min, long MessagesLastHour,
+                                        int OpenAlerts, int OpenHighAlerts, IReadOnlyList<AlertDto> RecentAlerts,
+                                        RunDto? LastBackup, RunDto? LastRestoreTest, ReportBriefDto? LastDaily, ReportBriefDto? LastWeekly,
+                                        int UnsignedWeekly, CutoverDto? Cutover, string AuditDay, DateTimeOffset NextWeeklyAt);
+public sealed record DashboardHistoryDto(DateTimeOffset At, long MessagesLast24h, int SendersActive, int OverdueSenders, int StoppedSenders,
+                                         IReadOnlyList<SenderSummaryDto> Overdue, IReadOnlyList<long> Hourly, DateTimeOffset HourlyFrom);
 public sealed record OverviewDto(string Machine, DateTimeOffset At, HealthDto Health, long MessagesLast5Min, long MessagesLastHour, long MessagesLast24h,
                                  int SendersActive, int OverdueSenders, int StoppedSenders, IReadOnlyList<SenderSummaryDto> Overdue,
                                  IReadOnlyList<long> Hourly, DateTimeOffset HourlyFrom, int OpenAlerts, int OpenHighAlerts, IReadOnlyList<AlertDto> RecentAlerts,
@@ -65,7 +71,7 @@ public sealed record ReportDto(string Job, DateOnly PeriodStart, DateOnly Period
 public sealed class ConsoleQueries
 {
     private static readonly SemaphoreSlim OverviewGate = new(1, 1);
-    private static (DateTimeOffset At, OverviewDto? Value) _cached;
+    private static volatile DashboardStatusDto? _cached;
 
     /// <summary>Makes the next Overview count afresh (after a change it shows, such as the audit day).</summary>
     internal static void ForgetOverview() => _cached = default;
@@ -73,21 +79,58 @@ public sealed class ConsoleQueries
     [Authorize(Scopes.MessagesRead)]
     public async Task<OverviewDto> Overview([Service] ApiContext ctx, [Service] ApiConnection db, CancellationToken ct)
     {
+        // Preserve the original field for older consoles and API consumers.
+        var d = await DashboardStatus(ctx, db, ct).ConfigureAwait(false);
+        var h = await DashboardHistory(ctx, db, ct).ConfigureAwait(false);
+        return new OverviewDto(d.Machine, d.At, d.Health, d.MessagesLast5Min, d.MessagesLastHour, h.MessagesLast24h,
+            h.SendersActive, h.OverdueSenders, h.StoppedSenders, h.Overdue, h.Hourly, h.HourlyFrom,
+            d.OpenAlerts, d.OpenHighAlerts, d.RecentAlerts, d.LastBackup, d.LastRestoreTest, d.LastDaily,
+            d.LastWeekly, d.UnsignedWeekly, d.Cutover, d.AuditDay, d.NextWeeklyAt);
+    }
+
+    [Authorize(Scopes.MessagesRead)]
+    public async Task<DashboardHistoryDto> DashboardHistory([Service] ApiContext ctx, [Service] ApiConnection db, CancellationToken ct)
+    {
+        var stats = await SenderData.GetAsync(db.ConnectionString, ctx, 7, ct).ConfigureAwait(false);
+        return SummarizeHistory(stats, DateTimeOffset.UtcNow);
+    }
+
+    internal static DashboardHistoryDto SummarizeHistory(IReadOnlyList<SenderStat> stats, DateTimeOffset now)
+    {
+        var hourly = new long[48];
+        foreach (var st in stats)
+        {
+            for (var i = 0; i < 48; i++)
+            {
+                hourly[i] += st.Hourly[st.Hourly.Length - 48 + i];
+            }
+        }
+        var hourlyFrom = stats.Count > 0 ? stats[0].HourlyFrom.AddHours(stats[0].Hourly.Length - 48)
+            : DateTimeOffset.FromUnixTimeSeconds((now.ToUnixTimeSeconds() / 3600 - 47) * 3600);
+        var overdue = stats.Where(x => x.Status == "overdue").OrderByDescending(x => x.SilentHours).ToList();
+        return new DashboardHistoryDto(now, hourly[24..].Sum(), stats.Count(x => x.Hourly[^24..].Any(n => n > 0)),
+            overdue.Count, stats.Count(x => x.Status == "stopped"),
+            overdue.Take(8).Select(x => SenderSummaryDto.From(x, 7)).ToList(), hourly, hourlyFrom);
+    }
+
+    [Authorize(Scopes.MessagesRead)]
+    public async Task<DashboardStatusDto> DashboardStatus([Service] ApiContext ctx, [Service] ApiConnection db, CancellationToken ct)
+    {
         // Cached for 30 seconds: several admins with the page open cost one set of queries.
-        if (_cached.Value is { } v && DateTimeOffset.UtcNow - _cached.At < TimeSpan.FromSeconds(30))
+        if (_cached is { } v && DateTimeOffset.UtcNow - v.At < TimeSpan.FromSeconds(30))
         {
             return v;
         }
         await DashboardTiming.WaitAsync(ctx.PerformanceLogger, "overview.cache_wait", OverviewGate, ct).ConfigureAwait(false);
         try
         {
-            if (_cached.Value is { } v2 && DateTimeOffset.UtcNow - _cached.At < TimeSpan.FromSeconds(30))
+            if (_cached is { } v2 && DateTimeOffset.UtcNow - v2.At < TimeSpan.FromSeconds(30))
             {
                 return v2;
             }
-            var o = await DashboardTiming.MeasureAsync(ctx.PerformanceLogger, "overview.total",
+            var o = await DashboardTiming.MeasureAsync(ctx.PerformanceLogger, "overview.status_total",
                 () => BuildOverviewAsync(ctx, db.ConnectionString, ct)).ConfigureAwait(false);
-            _cached = (DateTimeOffset.UtcNow, o);
+            _cached = o;
             return o;
         }
         finally
@@ -96,7 +139,7 @@ public sealed class ConsoleQueries
         }
     }
 
-    private static async Task<OverviewDto> BuildOverviewAsync(ApiContext ctx, string cs, CancellationToken ct)
+    private static async Task<DashboardStatusDto> BuildOverviewAsync(ApiContext ctx, string cs, CancellationToken ct)
     {
         await using var c = new NpgsqlConnection(cs);
         await c.OpenAsync(ct).ConfigureAwait(false);
@@ -113,19 +156,6 @@ public sealed class ConsoleQueries
             return (r.GetInt64(0), r.GetInt64(1));
         }).ConfigureAwait(false);
 
-        // Senders by their own habit (shared with the Senders page), and the last 48 hours in total.
-        var stats = await SenderData.GetAsync(cs, ctx, 7, ct).ConfigureAwait(false);
-        var hourly = new long[48];
-        foreach (var st in stats)
-        {
-            for (var i = 0; i < 48; i++)
-            {
-                hourly[i] += st.Hourly[st.Hourly.Length - 48 + i];
-            }
-        }
-        var hourlyFrom = stats.Count > 0 ? stats[0].HourlyFrom.AddHours(stats[0].Hourly.Length - 48)
-            : DateTimeOffset.FromUnixTimeSeconds((DateTimeOffset.UtcNow.ToUnixTimeSeconds() / 3600 - 47) * 3600);
-        var overdue = stats.Where(x => x.Status == "overdue").OrderByDescending(x => x.SilentHours).ToList();
         var alerts = await DashboardTiming.MeasureAsync(ctx.PerformanceLogger, "overview.alerts_recent", () => AlertsCoreAsync(c, true, 5, null, ct)).ConfigureAwait(false);
         var open = await DashboardTiming.MeasureAsync(ctx.PerformanceLogger, "overview.alerts_open", () => SafeCount(c, "SELECT count(*) FROM syslog.alerts WHERE acknowledged_at IS NULL", ct)).ConfigureAwait(false);
         var openHigh = await DashboardTiming.MeasureAsync(ctx.PerformanceLogger, "overview.alerts_high", () => SafeCount(c, "SELECT count(*) FROM syslog.alerts WHERE acknowledged_at IS NULL AND severity = 'high'", ct)).ConfigureAwait(false);
@@ -138,9 +168,7 @@ public sealed class ConsoleQueries
              WHERE r.job = 'weekly' AND r.status = 'done' AND r.period_start > now() - interval '70 days'
                AND NOT EXISTS (SELECT 1 FROM syslog.report_reviews v WHERE v.job = 'weekly' AND v.period_start = r.period_start::date)
             """, ct)).ConfigureAwait(false);
-        return new OverviewDto(ctx.Machine, DateTimeOffset.UtcNow, ReadHealth(ctx.HealthFile, DateTimeOffset.UtcNow, ctx.HealthMaxAgeSeconds), last5, lastHour, hourly[24..].Sum(),
-                               stats.Count(x => x.Hourly[^24..].Any(n => n > 0)), overdue.Count, stats.Count(x => x.Status == "stopped"),
-                               overdue.Take(8).Select(x => SenderSummaryDto.From(x, 7)).ToList(), hourly, hourlyFrom,
+        return new DashboardStatusDto(ctx.Machine, DateTimeOffset.UtcNow, ReadHealth(ctx.HealthFile, DateTimeOffset.UtcNow, ctx.HealthMaxAgeSeconds), last5, lastHour,
                                (int)open, (int)openHigh, alerts, backup, restore, daily, weekly, (int)unsigned,
                                ReadCutover(Path.Combine(ctx.CompareDirectory, "reports", "history.csv")),
                                Syslog.Reports.ReportJobs.ParseDay(ctx.WeeklyDay).ToString(), NextWeekly(ctx, DateTime.Now));

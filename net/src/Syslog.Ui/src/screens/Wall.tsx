@@ -1,17 +1,10 @@
 import { useEffect, useState } from "react";
-import { gql, refreshSession, sessionExpires } from "../api/client";
-import { ago, ALERT_FIELDS, SENDER_FIELDS, senderNote, type Overview as OverviewData } from "../api/types";
+import { refreshSession, sessionExpires } from "../api/client";
+import { ago, senderNote } from "../api/types";
 import { tm } from "../state/prefs";
 import { ALERT_SEV } from "./Alerts";
 
-const Q = `{ overview {
-  machine at messagesLast5Min messagesLastHour messagesLast24h sendersActive overdueSenders stoppedSenders openAlerts openHighAlerts unsignedWeekly hourly hourlyFrom
-  health { checkedAt healthy problems known }
-  overdue { ${SENDER_FIELDS} }
-  recentAlerts { ${ALERT_FIELDS} }
-  lastBackup { startedAt status } lastRestoreTest { startedAt status }
-  cutover { matchingDays needed lastVerdict }
-} }`;
+import { useDashboard } from "../api/useDashboard";
 
 /**
  * The wall display: the Overview in large type for a monitor across the room, with nothing to
@@ -19,15 +12,11 @@ const Q = `{ overview {
  * allows (Api:SessionHours); after that the sign-in page shows and someone signs in again.
  */
 export function Wall({ onExit }: { onExit: () => void }) {
-  const [d, setD] = useState<OverviewData | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { d, error, h, historyError, historyPending } = useDashboard(30000);
   const [now, setNow] = useState(new Date());
   const [bar, setBar] = useState(true);
 
   useEffect(() => {
-    const load = () => gql<{ overview: OverviewData }>(Q).then((r) => { setD(r.overview); setError(null); }).catch((e: unknown) => setError(e instanceof Error ? e.message : "No connection to the server"));
-    void load();
-    const refresh = setInterval(() => void load(), 30000);
     const clock = setInterval(() => setNow(new Date()), 1000);
     const session = setInterval(() => { if (sessionExpires() - Date.now() < 15 * 60000) void refreshSession(); }, 5 * 60000);
     const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.fullscreenElement) onExit(); };
@@ -35,12 +24,12 @@ export function Wall({ onExit }: { onExit: () => void }) {
     const move = () => { setBar(true); clearTimeout(hide); hide = setTimeout(() => setBar(false), 4000); };
     window.addEventListener("keydown", esc);
     window.addEventListener("mousemove", move);
-    return () => { clearInterval(refresh); clearInterval(clock); clearInterval(session); clearTimeout(hide); window.removeEventListener("keydown", esc); window.removeEventListener("mousemove", move); };
+    return () => { clearInterval(clock); clearInterval(session); clearTimeout(hide); window.removeEventListener("keydown", esc); window.removeEventListener("mousemove", move); };
   }, [onExit]);
 
   if (!d) return <div className="h-full grid place-items-center text-dim text-[20px]">{error ?? "Loading…"}</div>;
   const healthBad = d.health.known && !d.health.healthy;
-  const max = Math.max(1, ...d.hourly);
+  const max = h ? Math.max(0, ...h.hourly) : 0;
   const tone = (bad: boolean, warn = false) => (bad ? "border-danger bg-danger/10" : warn ? "border-warn bg-warn/10" : "border-ok/50 bg-ok/5");
   return (
     <div className={`h-full flex flex-col p-6 gap-5 bg-bg ${bar ? "" : "cursor-none"}`}>
@@ -65,21 +54,26 @@ export function Wall({ onExit }: { onExit: () => void }) {
           <div className="text-[56px] font-semibold leading-none">{d.openAlerts}</div>
           <div className="text-[16px] text-dim mt-2">{d.openHighAlerts} high</div>
         </Tile>
-        <Tile label="Senders" cls={tone(false, d.overdueSenders > 0)}>
-          <div className="text-[56px] font-semibold leading-none">{d.sendersActive}</div>
-          <div className={`text-[16px] mt-2 ${d.overdueSenders ? "text-warn" : "text-dim"}`}>{d.overdueSenders ? `${d.overdueSenders} overdue` : "all sending as usual"}</div>
+        <Tile label="Senders" cls={tone(false, !h || !!historyError || h.overdueSenders > 0)}>
+          {!h ? <div>{historyError ? "Sender data unavailable" : "Loading sender history…"}</div> : <>
+          <div className="text-[56px] font-semibold leading-none">{h.sendersActive}</div>
+          <div className={`text-[16px] mt-2 ${h.overdueSenders ? "text-warn" : "text-dim"}`}>{h.overdueSenders ? `${h.overdueSenders} overdue` : "none overdue in snapshot"}</div>
+          <div className="text-warn">{historyError ? `Stale · ${tm(h.at)}` : historyPending ? "Refreshing…" : ""}</div>
+          </>}
         </Tile>
       </div>
 
       <div className="grid grid-cols-[2fr_1fr] gap-5 flex-1 min-h-0">
         <div className="rounded-xl border border-edge bg-panel p-5 flex flex-col min-h-0">
           <div className="text-[16px] text-dim uppercase tracking-wide mb-3">Messages per hour, last 48 hours</div>
+          {!h ? <div className="flex-1 text-dim">{historyError ? "History unavailable" : "Loading history…"}</div> : <>
           <div className="flex-1 flex items-end gap-[3px] border-b border-edge min-h-[80px]">
-            {d.hourly.map((v, i) => (
+            {h.hourly.map((v, i) => (
               <div key={i} className="flex-1 h-full flex items-end"><div className={`w-full rounded-t ${v === 0 ? "bg-edge" : "bg-accent"}`} style={{ height: v === 0 ? "2px" : `${Math.max(3, (v / max) * 100)}%` }} /></div>
             ))}
           </div>
           <div className="flex justify-between text-dim text-[14px] mt-2"><span>48 h ago</span><span>busiest hour {max.toLocaleString()}</span><span>now</span></div>
+          </>}
           <div className="grid grid-cols-3 gap-4 mt-4 text-[16px]">
             <div><span className="text-dim">Backup </span>{d.lastBackup ? `${d.lastBackup.status}, ${ago(d.lastBackup.startedAt)}` : "never"}</div>
             <div><span className="text-dim">Restore test </span>{d.lastRestoreTest ? `${d.lastRestoreTest.status}, ${ago(d.lastRestoreTest.startedAt)}` : "never"}</div>
@@ -87,15 +81,15 @@ export function Wall({ onExit }: { onExit: () => void }) {
           </div>
         </div>
         <div className="rounded-xl border border-edge bg-panel p-5 overflow-hidden">
-          <div className="text-[16px] text-dim uppercase tracking-wide mb-3">{d.openAlerts ? "Newest open alerts" : d.overdue.length ? "Overdue senders" : "Alerts"}</div>
-          {d.openAlerts === 0 && d.overdue.length === 0 && <div className="text-[22px] text-ok">Nothing needs attention.</div>}
+          <div className="text-[16px] text-dim uppercase tracking-wide mb-3">{d.openAlerts ? "Newest open alerts" : h?.overdue.length ? "Overdue senders" : "Alerts"}</div>
+          {!error && !historyError && d.openAlerts === 0 && h?.overdue.length === 0 && <div className="text-[22px] text-ok">No open alerts or overdue senders.</div>}
           {d.recentAlerts.map((a) => (
             <div key={a.id} className="mb-3">
               <div className="flex items-center gap-2 text-[18px]"><span className={`sev text-[12px] ${ALERT_SEV[a.severity] ?? ALERT_SEV.low!}`}>{a.severity}</span><span className="truncate">{a.title}</span></div>
               <div className="text-dim text-[14px]">{[a.host, a.account].filter(Boolean).join(" · ")} · {ago(a.raisedAt)}</div>
             </div>
           ))}
-          {d.openAlerts === 0 && d.overdue.map((s) => (
+          {d.openAlerts === 0 && h?.overdue.map((s) => (
             <div key={s.address} className="mb-3"><div className="text-[18px]">{s.name}</div><div className="text-warn text-[14px]">{senderNote(s)}</div></div>
           ))}
         </div>

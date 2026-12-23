@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
+import { useDashboard } from "../api/useDashboard";
 import { gql } from "../api/client";
-import { ago, ALERT_FIELDS, SENDER_FIELDS, senderNote, type Overview as OverviewData, type Run } from "../api/types";
+import { ago, senderNote, type Run } from "../api/types";
 import { StateSlot } from "../components/StateSlot";
 import { Panel } from "../components/Table";
 import { advise } from "../lib/health";
@@ -8,56 +9,20 @@ import type { Screen } from "../App";
 import { ALERT_SEV } from "./Alerts";
 import { dt, tm } from "../state/prefs";
 
-const Q = `{ overview {
-  auditDay nextWeeklyAt
-  machine at messagesLast5Min messagesLastHour messagesLast24h sendersActive overdueSenders stoppedSenders openAlerts openHighAlerts unsignedWeekly
-  hourly hourlyFrom
-  overdue { ${SENDER_FIELDS} }
-  health { checkedAt healthy problems known }
-  recentAlerts { ${ALERT_FIELDS} }
-  lastBackup { kind name startedAt finishedAt status error }
-  lastRestoreTest { kind name startedAt finishedAt status error }
-  lastDaily { job periodStart status finishedAt }
-  lastWeekly { job periodStart status finishedAt }
-  cutover { matchingDays needed lastDay lastVerdict }
-} }`;
-
 type Tone = "ok" | "warn" | "bad" | "none";
 const TONE: Record<Tone, string> = { ok: "bg-ok", warn: "bg-warn", bad: "bg-danger", none: "bg-edge" };
 
 export function Overview({ onNavigate }: { onNavigate: (s: Screen) => void }) {
-  const [d, setD] = useState<OverviewData | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const { d, error, refreshing, load, h, historyError, historyPending } = useDashboard(60000);
   const [since, setSince] = useState<Since | null>(null);
   const [healthOpen, setHealthOpen] = useState(false);
-  const inFlight = useRef(false);
-  const [refreshing, setRefreshing] = useState(false);
-
-  async function load() {
-    if (inFlight.current) return;
-    inFlight.current = true;
-    setRefreshing(true);
-    try {
-      const r = await gql<{ overview: OverviewData }>(Q);
-      setD(r.overview);
-      setError(null);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load the overview");
-    } finally {
-      inFlight.current = false;
-      setRefreshing(false);
-    }
-  }
   useEffect(() => {
-    void load();
-    const t = setInterval(() => void load(), 60000);
     // What changed since the last visit. A first visit, or one with nothing new, just moves the marker to now.
     gql<{ sinceLastVisit: Since | null }>(`{ sinceLastVisit { since newAlerts newHighAlerts items { kind text detail } } }`).then((r) => {
       const x = r.sinceLastVisit;
       if (x && x.items.length > 0) setSince(x);
       else void gql(`mutation { markSeen }`).catch(() => {});
     }).catch(() => {});
-    return () => clearInterval(t);
   }, []);
 
   if (!d) return <StateSlot loading={!error} error={error} onRetry={() => void load()} />;
@@ -66,7 +31,7 @@ export function Overview({ onNavigate }: { onNavigate: (s: Screen) => void }) {
   const restoreAge = d.lastRestoreTest ? (Date.now() - new Date(d.lastRestoreTest.startedAt).getTime()) / 86400000 : null;
   const runTone = (r: Run | null, age: number | null, okDays: number): Tone =>
     !r ? "warn" : r.status === "failed" ? "bad" : r.status !== "done" ? "warn" : age !== null && age > okDays ? "warn" : "ok";
-  const hourLabels = d.hourly.map((_, i) => tm(new Date(new Date(d.hourlyFrom).getTime() + i * 3600000).toISOString()).slice(0, 5));
+  const hourLabels = h ? h.hourly.map((_, i) => tm(new Date(new Date(h.hourlyFrom).getTime() + i * 3600000).toISOString()).slice(0, 5)) : [];
   const cut = d.cutover;
 
   return (
@@ -80,6 +45,7 @@ export function Overview({ onNavigate }: { onNavigate: (s: Screen) => void }) {
       </div>
       {error && <div role="alert" className="card mb-4 p-3 text-warn">Refresh failed: {error}. Showing the last successful snapshot from {dt(d.at)}.</div>}
 
+      {historyError && <div role="alert" className="card mb-4 p-3 text-warn">Sender history failed to refresh. {historyError} {h && `Showing data from ${dt(h.at)}.`}</div>}
       {since && (
         <div className="card mb-4 p-3 border-accent/50">
           <div className="flex items-baseline gap-2 mb-2">
@@ -111,16 +77,19 @@ export function Overview({ onNavigate }: { onNavigate: (s: Screen) => void }) {
 
         <Card title="Messages" tone={d.messagesLast5Min > 0 ? "ok" : "bad"}>
           <Big>{d.messagesLast5Min.toLocaleString()} <span className="text-[12px] text-dim font-normal">in the last 5 min</span></Big>
-          <Dim>{d.messagesLastHour.toLocaleString()} in the last hour · {d.messagesLast24h.toLocaleString()} in 24 h</Dim>
+          <Dim>{d.messagesLastHour.toLocaleString()} in the last hour{h && !historyError && ` · ${h.messagesLast24h.toLocaleString()} in 24 h`}</Dim>
           {d.messagesLast5Min === 0 && <div className="text-danger mt-1">Nothing received for 5 minutes.</div>}
         </Card>
 
-        <Card title="Senders" tone={d.overdueSenders > 0 ? "warn" : "ok"} onClick={() => onNavigate("senders")}>
-          <Big>{d.sendersActive} <span className="text-[12px] text-dim font-normal">sent in the last 24 h</span></Big>
-          {d.overdueSenders > 0
-            ? <div className="text-warn">{d.overdueSenders} overdue (silent longer than usual for them)</div>
+        <Card title="Senders" tone={!h || historyError ? "none" : h.overdueSenders > 0 ? "warn" : "ok"} onClick={() => onNavigate("senders")}>
+          {!h ? <Dim>{historyError ? "Sender data unavailable" : "Loading sender history…"}</Dim> : <>
+          <Big>{h.sendersActive} <span className="text-[12px] text-dim font-normal">sent in the last 24 h</span></Big>
+          {h.overdueSenders > 0
+            ? <div className="text-warn">{h.overdueSenders} overdue (silent longer than usual for them)</div>
             : <Dim>none overdue</Dim>}
-          {d.stoppedSenders > 0 && <Dim>{d.stoppedSenders} stopped more than 7 days ago</Dim>}
+          {h.stoppedSenders > 0 && <Dim>{h.stoppedSenders} stopped more than 7 days ago</Dim>}
+          <Dim>{historyPending ? "Refreshing…" : `Updated ${tm(h.at)}`}</Dim>
+          </>}
         </Card>
 
         <Card title="Alerts" tone={d.openHighAlerts > 0 ? "bad" : d.openAlerts > 0 ? "warn" : "ok"} onClick={() => onNavigate("alerts")}>
@@ -163,13 +132,13 @@ export function Overview({ onNavigate }: { onNavigate: (s: Screen) => void }) {
         </Card>
       </div>
 
-      <div className="grid gap-3 mt-4 lg:grid-cols-[2fr_1fr]">
+      {h && <div className="grid gap-3 mt-4 lg:grid-cols-[2fr_1fr]">
         <div className="card p-3">
           <div className="flex items-baseline gap-2 mb-2">
             <span className="font-semibold">Messages per hour</span>
             <span className="text-dim text-[12px]">last 48 hours, all senders</span>
           </div>
-          <Chart values={d.hourly} labels={hourLabels} />
+          <Chart values={h.hourly} labels={hourLabels} />
           <div className="flex justify-between text-dim text-[11px] mt-1"><span>48 h ago</span><span>24 h ago</span><span>now</span></div>
         </div>
         <div className="card">
@@ -178,19 +147,19 @@ export function Overview({ onNavigate }: { onNavigate: (s: Screen) => void }) {
             <span className="flex-1" />
             <button className="tab" onClick={() => onNavigate("senders")}>All senders</button>
           </div>
-          {d.overdue.length === 0 ? <div className="p-4 text-dim text-[12px]">Every sender is sending as usual.</div> : (
+          {h.overdue.length === 0 ? <div className="p-4 text-dim text-[12px]">No overdue senders in this snapshot.</div> : (
             <div className="text-[12px]">
-              {d.overdue.map((s) => (
+              {h.overdue.map((s) => (
                 <div key={s.address} className="px-3 py-1.5 border-b border-edge/60">
                   <div className="flex gap-2"><span className="font-semibold truncate">{s.name}</span><span className="font-mono text-dim">{s.address}</span></div>
                   <div className="text-warn">{senderNote(s)}</div>
                 </div>
               ))}
-              {d.overdueSenders > d.overdue.length && <div className="px-3 py-1.5 text-dim">and {d.overdueSenders - d.overdue.length} more</div>}
+              {h.overdueSenders > h.overdue.length && <div className="px-3 py-1.5 text-dim">and {h.overdueSenders - h.overdue.length} more</div>}
             </div>
           )}
         </div>
-      </div>
+      </div>}
       {healthOpen && (
         <Panel title="Health: what to do" onClose={() => setHealthOpen(false)} width={620}>
           <div className="p-4 space-y-4 text-[12px]">
